@@ -28,6 +28,7 @@ Why this repository looks the way it does. One decision per file, at
 | [0019](0019-an-adrs-need-mirrors-its-markdown-header.md) | An ADR's need mirrors its Markdown header | Accepted | 2026-11-10 |
 | [0020](0020-the-loops-scripts-run-on-the-machine-and-map-container-worktrees.md) | The loop's scripts run on the machine and map container worktrees | Accepted | 2026-11-18 |
 | [0021](0021-the-gate-checks-patch-coverage-with-the-target-from-codecov-yml.md) | The gate checks patch coverage with the target from codecov.yml | Accepted | 2026-11-19 |
+| [0022](0022-backlog-items-have-a-yaml-header-older-items-keep-their-form.md) | Backlog items have a YAML header; older items keep their form | Accepted | 2026-11-30 |
 
 ---
 
