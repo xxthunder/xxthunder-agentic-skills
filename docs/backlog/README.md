@@ -9,6 +9,7 @@
 ## Table of Contents
 
 ### Open
+- [XAS-107 — Loose ends of the YAML item header, and eval runs that never started](xas-107.md)
 - [XAS-105 — The closed loop writes its workspace files with the Write tool, so no shell safety check stops a headless run](xas-105.md)
 - [XAS-104 — The backlog is also found in doc/backlog](xas-104.md)
 - [XAS-100 — loop.py find locates a container worktree without walking the checkout](xas-100.md)
@@ -77,8 +78,8 @@
 - [XAS-001 — Backlog refinement](xas-001.md)
 
 ### Done
-- [XAS-102 — An eval run on macOS finds the Claude login](xas-102.md)
 - [XAS-106 — Backlog items with a YAML header, older items still read](xas-106.md)
+- [XAS-102 — An eval run on macOS finds the Claude login](xas-102.md)
 - [XAS-101 — criticmark-review: the user reviews in the file, the agent replies in comment threads](xas-101.md)
 - [XAS-098 — An eval case covers the closed loop's CI as the gate, and each eval run has its own HOME](xas-098.md)
 - [XAS-097 — The closed loop's GitHub checks read a re-run check by its newest attempt](xas-097.md)
