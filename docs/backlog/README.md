@@ -65,7 +65,6 @@
 - [XAS-003 — Multi-agent skill authoring (single source, multi-target)](xas-003.md)
 
 ### In Progress
-- [XAS-106 — Backlog items with a YAML header, older items still read](xas-106.md)
 - [XAS-087 — The closed loop talks to its host through one script, with backends for GitHub, Gitea and Bitbucket Server](xas-087.md)
 - [XAS-070 — The closed loop takes a backlog item, a GitHub issue or a Jira issue as its item](xas-070.md)
 - [XAS-058 — Eval runs record duration and cost, and the report shows them](xas-058.md)
@@ -79,6 +78,7 @@
 
 ### Done
 - [XAS-102 — An eval run on macOS finds the Claude login](xas-102.md)
+- [XAS-106 — Backlog items with a YAML header, older items still read](xas-106.md)
 - [XAS-101 — criticmark-review: the user reviews in the file, the agent replies in comment threads](xas-101.md)
 - [XAS-098 — An eval case covers the closed loop's CI as the gate, and each eval run has its own HOME](xas-098.md)
 - [XAS-097 — The closed loop's GitHub checks read a re-run check by its newest attempt](xas-097.md)
