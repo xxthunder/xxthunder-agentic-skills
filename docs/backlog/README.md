@@ -12,6 +12,7 @@
 - [XAS-107 — Loose ends of the YAML item header, and eval runs that never started](xas-107.md)
 - [XAS-105 — The closed loop writes its workspace files with the Write tool, so no shell safety check stops a headless run](xas-105.md)
 - [XAS-104 — The backlog is also found in doc/backlog](xas-104.md)
+- [XAS-103 — The closed loop's host checks name the real cause of a timeout, and its git calls keep the loop's environment out of hooks](xas-103.md)
 - [XAS-100 — loop.py find locates a container worktree without walking the checkout](xas-100.md)
 - [XAS-099 — An eval run on Windows reads no login from the real APPDATA](xas-099.md)
 - [XAS-096 — The evidence package's steps name the pull request without its number](xas-096.md)
