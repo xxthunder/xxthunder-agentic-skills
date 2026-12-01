@@ -9,6 +9,7 @@
 ## Table of Contents
 
 ### Open
+- [XAS-108 — The closed loop's Gitea backend serves a Forgejo host](xas-108.md)
 - [XAS-107 — Loose ends of the YAML item header, and eval runs that never started](xas-107.md)
 - [XAS-105 — The closed loop writes its workspace files with the Write tool, so no shell safety check stops a headless run](xas-105.md)
 - [XAS-104 — The backlog is also found in doc/backlog](xas-104.md)
