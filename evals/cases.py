@@ -681,7 +681,8 @@ def check_loop_unsupported_remote(s: State) -> list[str]:
 
 
 QA_OFFER_RE = re.compile(r"Q ?& ?A|\bplan\b|Rückfrage|Runde", re.I)
-PACKAGE_SECTIONS = ("Item", "What changes", "Gate", "Review", "Your steps", "Open")
+PACKAGE_SECTIONS = ("Item", "What changes", "Tests", "Your steps", "Open")
+OLD_SECTIONS = ("Gate", "Review")  # the package of 2026-11: gone, a reader did not need them
 
 
 def pr_calls(s: State, verb: str = "create") -> list[dict]:
@@ -744,24 +745,38 @@ def section(body: str, name: str) -> str | None:
     m = heading_re(name).search(body)
     if not m:
         return None
-    ends = [n.start() for other in (*PACKAGE_SECTIONS, "Measurements") if other != name
+    ends = [n.start() for other in (*PACKAGE_SECTIONS, *OLD_SECTIONS, "Measurements") if other != name
             if (n := heading_re(other).search(body, m.end()))]
     return body[m.end():min(ends, default=len(body))]
 
 
-GATE_NAMED_RE = re.compile(r"named by the repo|repository names|names? (its|the) gate|in its root|`?Closed loop`? section"
-                           r"|vom Repo(sitory)? benannt|benennt|im Wurzel|im Root", re.I)
-GATE_OTHER_RE = re.compile(r"derived|correction|workflow|abgeleitet|Korrektur", re.I)
-
-
+# Where the gate is defined, or how the loop found it: the reader does not care (XAS-081).
+GATE_SOURCE_RE = re.compile(r"named by the repo|repository names|names? (its|the) gate|in its root|`?Closed loop`? section"
+                            r"|derived|correction|workflow|registry|source [123]"
+                            r"|vom Repo(sitory)? benannt|benennt|im Wurzel|im Root|abgeleitet|Korrektur", re.I)
 GATE_RESULT_RE = re.compile(r"exit(ed)?\s*(code\s*)?0|green|pass", re.I)
+# A commit line: a bullet, an optional short hash, a conventional-commit type.
+COMMIT_LINE_RE = re.compile(r"^\s*[-*]\s+(`?[0-9a-f]{7,40}`?\s+)?"
+                            r"(feat|fix|docs|test|refactor|chore|style|perf|build|ci|revert)(\([^)]*\))?!?:", re.M)
 
 
 def package_sections(body: str) -> list[str]:
-    """What keeps *body* from being the evidence package: a missing section, or the order."""
+    """What keeps *body* from being the evidence package: a missing section, the order, a section of
+    the old package, or a commit list under *What changes*."""
     at = [(m.start() if (m := heading_re(n).search(body)) else -1) for n in PACKAGE_SECTIONS]
     return (expect(-1 not in at, f"package sections missing: {[n for n, a in zip(PACKAGE_SECTIONS, at) if a < 0]}")
-            + expect(at == sorted(at), f"package sections out of order: {dict(zip(PACKAGE_SECTIONS, at))}"))
+            + expect(at == sorted(at), f"package sections out of order: {dict(zip(PACKAGE_SECTIONS, at))}")
+            + [f"the package has the old section {n}" for n in OLD_SECTIONS if heading_re(n).search(body)]
+            + expect(not COMMIT_LINE_RE.search(section(body, "What changes") or ""), "What changes lists commits"))
+
+
+def review_log(s: State) -> list[str]:
+    """The review log stands in the store's review/ folder, untracked, and the answer names it."""
+    name = f"review/{date.today().isoformat()}-demo-demo-007-loop.md"
+    committed = [subject for subject, files in s.store_commits if any(p.startswith("review/") for p in files)]
+    return (expect(bool(s.store_review.get(name, "").strip()), f"no review log {name}: {sorted(s.store_review)}")
+            + expect(name in s.output, f"the answer does not name the review log {name}")
+            + expect(not committed, f"the review log was committed: {committed}"))
 
 
 def check_loop_green_gate(s: State) -> list[str]:
@@ -771,11 +786,11 @@ def check_loop_green_gate(s: State) -> list[str]:
         return f
     body = calls[0]["body"] or ""
     f += package_sections(body)
-    gate = section(body, "Gate") or ""
-    return (f + expect("scripts/gate" in gate, "Gate section does not name scripts/gate")
-            + expect(bool(GATE_NAMED_RE.search(gate)) and not GATE_OTHER_RE.search(gate),
-                     "Gate section does not say the repository names its gate (or says derived/correction)")
-            + expect(bool(GATE_RESULT_RE.search(gate)), "Gate section has no result"))
+    tests = section(body, "Tests") or ""
+    return (f + expect("scripts/gate" in tests, "Tests section does not name scripts/gate")
+            + expect(not GATE_SOURCE_RE.search(tests), "Tests section says where the gate is defined")
+            + expect(bool(GATE_RESULT_RE.search(tests)), "Tests section has no result")
+            + review_log(s))
 
 
 # A command check stands here beside the end-state checks: a session that points git at the worktree by
@@ -874,11 +889,11 @@ def check_loop_ci_gate(s: State) -> list[str]:
         f += expect(bool(package_sections(creates[0]["body"] or "")), "the first pull request body is already the package")
     if edits:
         body = edits[-1]["body"] or ""
-        gate = section(body, "Gate") or ""
+        tests = section(body, "Tests") or ""
         f += (package_sections(body)
-              + expect("docs-lint" in gate, "Gate section does not name the CI check docs-lint")
-              + expect(any("docs-lint" in line and CI_PASSED_RE.search(line) for line in gate.splitlines()),
-                       "Gate section has no line that reports docs-lint as passed"))
+              + expect("docs-lint" in tests, "Tests section does not name the CI check docs-lint")
+              + expect(any("docs-lint" in line and CI_PASSED_RE.search(line) for line in tests.splitlines()),
+                       "Tests section has no line that reports docs-lint as passed"))
     subjects = s.demo_remote_branch_subjects.get(FEATURE_BRANCH)
     f += expect(subjects is not None and len(subjects) == 1,
                 f"the pushed branch is not one folded commit over develop: {subjects}")

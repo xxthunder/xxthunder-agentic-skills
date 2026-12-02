@@ -48,17 +48,28 @@ and nothing else about this repository; keep it complete.
 - **The end**: the loop ends when the gate exits 0 after the final review — or, where the
   CI is the gate, when the pull request's CI checks are green — never on a reviewer's
   approval alone. A red gate sends the work back into a fix round.
-- **Evidence package**: the body of the pull request, for now — the pull request stays so
-  the loop can be evaluated as a whole. Its sections, in this order:
-  - **Item** — the item's ID, title and link.
-  - **What changes** — one line per commit, with the reason.
-  - **Gate** — the command, how it was found (named by the repository, a registry
-    correction, or derived from which CI file), where it ran, its result, and the tail of
-    its output on failure; where the CI is the gate, its checks and their result.
-  - **Review** — the findings of each round and how each was resolved; the number of rounds.
-  - **Measurements** — optional: eval runs, trigger runs, costs.
-  - **Your steps** — what only the author can do, as exact commands: a run against real
-    hosts, a merge.
-  - **Open** — what is not done, each with its follow-up item.
-- **Language**: the evidence package is English (`asf/CONVENTIONS.md` → Language).
-
+- **Evidence package**: the body of the pull request. Write it for a reader who did not
+  follow the loop: what changes, how it was tested, what is left. Its sections, in this
+  order:
+  - **Item**: the item's ID, title and link.
+  - **What changes**: the change as a whole, in a few sentences. Put a breaking change on a
+    line of its own. List no commits: the commits carry the details.
+  - **Tests**: a table `| Where | What ran | Result |`, one row per place the tests ran:
+    locally, on CI with a link to the run, and the UAT when the loop ran it. *What ran*
+    names the command or the test runner. Do not say where the gate is defined or how the
+    loop found it. Below the table, add at most a few sentences for what the table cannot
+    say, for example why a check runs only on CI.
+  - **Measurements**: optional: eval runs, trigger runs, costs.
+  - **Your steps**: what only the author can do, as exact commands, in this order: the UAT
+    on the pull request's branch when the loop did not run it (a run against real hosts or
+    the author's own machine), then the merge once the UAT holds, then closing the item.
+    Put results into *Tests*, not here.
+  - **Open**: what is not done, each with its follow-up item.
+- **Review log**: the findings of each review round and how each was resolved, the number of
+  rounds, each dispute and how it ended, each ruling made on the author's behalf, and the
+  gate's fix rounds. It is not part of the evidence package. Write it to
+  `review/YYYY-MM-DD-<repo>-<item-id>-loop.md` in the Kasten, `<repo>` the name in the
+  registry and `<item-id>` the item's ID in lower case (`sc-066a`), and name its path in
+  the final message. The author reads it and deletes it.
+- **Language**: the evidence package and the review log are English (`asf/CONVENTIONS.md` →
+  Language).

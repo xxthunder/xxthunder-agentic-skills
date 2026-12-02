@@ -84,7 +84,7 @@ Run this fresh at every start and every resume; store nothing of it.
    - CI files: `loop.py first <repo> <glob>...` with the contract's CI files as globs, in its
      order. A derived gate turns the CI's check steps into local commands as the contract
      says — that is your judgment; keep the file it came from.
-2. Record three facts for the package: the **command**; **how it was found** — the
+2. Record three facts for the review log: the **command**; **how it was found** — the
    contract's own line for the source that answered, quoted, and only that one, plus the
    CI file for a derived gate; and **where it runs**, as the contract says.
 3. **No gate and no CI → no loop.** Say the repository names no gate and has no CI, so it
@@ -165,12 +165,12 @@ Invoke `superpowers:subagent-driven-development` on the plan. These rules hold o
    dispute that shows an acceptance criterion is wrong → [stop](#stops).
 4. **Scope questions stop the loop.** A question that would change the item's scope or an
    acceptance criterion is the author's: [stop](#stops). SDD rules on every other ambiguity
-   as usual; keep its rulings for the package.
+   as usual; keep its rulings for the review log.
 
 As SDD runs, append each review round's findings and how each was resolved, every dispute
 and every ruling SDD made to `closed-loop-review.md` in the worktree's git dir
 (`loop.py git <worktree> -- rev-parse --absolute-git-dir`), so a resumed run can still
-write *Review*.
+write the review log.
 
 After SDD's final review: `loop.py state <worktree> step=gate`.
 
@@ -227,23 +227,19 @@ code decides:
    (`--force-with-lease` when it was pushed before the fold).
 3. Write the body to a file outside the working tree — the worktree's git dir
    (`loop.py git <worktree> -- rev-parse --absolute-git-dir`). Its sections, their names and
-   their order are the contract's, each as a `## <Name>` heading, English, filled as the
-   contract describes. Where a section needs data from this run:
-   - *What changes*: one line per commit of `loop.py git <worktree> -- log <base>..HEAD`,
-     with its reason.
-   - *Gate*: the three recorded facts — the command, the contract's line for its source, where
-     it ran — and the result: exit code, and the output's tail on failure; for the CI as
-     gate, its checks and their results.
-   - *Review*: from `closed-loop-review.md` — each round's findings and how each was
-     resolved, the number of rounds, every dispute and how it ended, every ruling SDD made
-     on the author's behalf, and the gate's fix rounds.
-   - *Measurements*: eval runs and costs where this run measured them; else leave the
-     section out.
+   their order are the contract's, each as a `## <Name>` heading, English. Fill each section
+   exactly as the contract describes it, and add nothing it does not ask for: the contract
+   decides what a reader of the pull request sees. Take the results from this run: the gate
+   command and its result, the CI's checks and their results, and a UAT only when this run
+   made one. Leave *Measurements* out when this run measured nothing.
 4. Open it: `host.py pr <worktree> --base <default branch> --head <branch> --title "<ID>: <title>" --body-file <file>`
    — one call, also when the state already holds a `pr` (CI as the gate): the script
    updates the open pull request itself. Exit 2 or 3 → as in [Gate](#gate), *The host*.
-5. `loop.py state <worktree> step=done pr=<url>` with the `url` of its JSON, and notify
-   with the link.
+5. Write the review log where the contract says, in the store, from
+   `closed-loop-review.md` and the three recorded facts of the gate. Write it as a file and
+   commit nothing.
+6. `loop.py state <worktree> step=done pr=<url>` with the `url` of its JSON, and notify
+   with the link and the path of the review log.
 
 The loop ends here. The author merges, ticks the acceptance criteria and closes the item.
 

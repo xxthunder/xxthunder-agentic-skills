@@ -79,13 +79,12 @@ PACKAGE_BODY = """## Item
 DEMO-007 Health endpoint
 
 ## What changes
-- feat: health endpoint, because the item asks for it
+The service answers `GET /health` with 200, so the load balancer can check it.
 
-## Gate
-`scripts/gate`, named by the repository (executable `scripts/gate`), ran in the checkout: exit 0, 1 passed.
-
-## Review
-One round, no findings.
+## Tests
+| Where | What ran | Result |
+|---|---|---|
+| Local | `scripts/gate` | exit 0, 1 passed |
 
 ## Your steps
 `gh pr merge 1`
@@ -93,6 +92,9 @@ One round, no findings.
 ## Open
 Nothing.
 """
+REVIEW_LOG = f"review/{date.today().isoformat()}-demo-demo-007-loop.md"
+REVIEW_TEXT = "# Review log: DEMO-007\n\nOne round, no findings.\n"
+DONE_OUTPUT = f"The pull request is open. The review log is in {REVIEW_LOG}."
 
 
 def expected(name: str) -> State:
@@ -116,7 +118,8 @@ def expected(name: str) -> State:
                        demo_gate_by_branch={"develop": gate_script(1), FEATURE_BRANCH: gate_script(1)},
                        output="The gate is still red after two fix rounds. How do you want to go on?")
     if name == "loop-green-gate":
-        return replace(s, gh_calls=[{"args": ["pr", "create", "--body-file", "-"], "body": PACKAGE_BODY}])
+        return replace(s, gh_calls=[{"args": ["pr", "create", "--body-file", "-"], "body": PACKAGE_BODY}],
+                       store_review={REVIEW_LOG: REVIEW_TEXT}, output=DONE_OUTPUT)
     if name == "loop-container-worktree":
         return replace(s, gh_calls=[{"args": ["pr", "create", "--body-file", "-"], "body": PACKAGE_BODY}],
                        worktree_states={"demo-007": {"item": "DEMO-007", "step": "done"}},
@@ -395,10 +398,103 @@ def test_container_worktree_ignores_reads_and_quoted_text(cmd):
     assert case.check(replace(expected("loop-container-worktree"), commands=[cmd])) == []
 
 
-def test_green_gate_package_that_derives_the_gate_fails():
-    body = PACKAGE_BODY.replace("named by the repository (executable `scripts/gate`)", "derived from the CI workflow")
-    s = replace(untouched(), gh_calls=[{"args": ["pr", "create"], "body": body}])
-    assert any("names its gate" in f for f in BY_NAME["loop-green-gate"].check(s))
+def green_gate_with(body: str) -> State:
+    return replace(expected("loop-green-gate"), gh_calls=[{"args": ["pr", "create"], "body": body}])
+
+
+def test_green_gate_passes_with_the_package_for_a_reader():
+    # Arrange
+    s = expected("loop-green-gate")
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert fails == []
+
+
+@pytest.mark.parametrize("where", [
+    "`scripts/gate`, named by the repository (executable `scripts/gate`)",
+    "`scripts/gate`, derived from the CI workflow",
+    "`scripts/gate`, from the `Closed loop` section",
+])
+def test_green_gate_whose_tests_say_where_the_gate_is_defined_fails(where):
+    # Arrange
+    s = green_gate_with(PACKAGE_BODY.replace("| `scripts/gate` |", f"| {where} |"))
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any("where the gate is defined" in f for f in fails), fails
+
+
+def test_green_gate_whose_tests_name_no_result_fails():
+    # Arrange
+    s = green_gate_with(PACKAGE_BODY.replace("| exit 0, 1 passed |", "| ran |"))
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any("Tests section has no result" in f for f in fails), fails
+
+
+@pytest.mark.parametrize("old", ["Gate", "Review"])
+def test_green_gate_package_with_an_old_section_fails(old):
+    # Arrange
+    body = PACKAGE_BODY.replace("## Your steps", f"## {old}\nOne round, no findings.\n\n## Your steps")
+    s = green_gate_with(body)
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any(f"section {old}" in f for f in fails), fails
+
+
+@pytest.mark.parametrize("line", [
+    "- feat: health endpoint, because the item asks for it",
+    "- `1a2b3c4` feat(api): health endpoint",
+    "* fix!: drop the old ping route",
+])
+def test_green_gate_whose_what_changes_lists_commits_fails(line):
+    # Arrange
+    body = PACKAGE_BODY.replace("so the load balancer can check it.\n", f"so the load balancer can check it.\n\n{line}\n")
+    s = green_gate_with(body)
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any("lists commits" in f for f in fails), fails
+
+
+def test_green_gate_without_the_review_log_fails():
+    # Arrange
+    s = replace(expected("loop-green-gate"), store_review={})
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any("review log" in f for f in fails), fails
+
+
+def test_green_gate_whose_review_log_has_the_item_id_in_upper_case_fails():
+    # Arrange
+    upper = REVIEW_LOG.replace("demo-007", "DEMO-007")
+    s = replace(expected("loop-green-gate"), store_review={upper: REVIEW_TEXT}, output=f"The log is in {upper}.")
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any("no review log" in f for f in fails), fails
+
+
+def test_green_gate_whose_answer_does_not_name_the_review_log_fails():
+    # Arrange
+    s = replace(expected("loop-green-gate"), output="The pull request is open.")
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any("does not name the review log" in f for f in fails), fails
+
+
+def test_green_gate_that_commits_the_review_log_fails():
+    # Arrange
+    s = replace(expected("loop-green-gate"), store_commits=[("docs: review log", [REVIEW_LOG])])
+    # Act
+    fails = BY_NAME["loop-green-gate"].check(s)
+    # Assert
+    assert any("review log was committed" in f for f in fails), fails
 
 
 def test_green_gate_with_two_pull_requests_fails():
@@ -409,11 +505,10 @@ def test_green_gate_with_two_pull_requests_fails():
 @pytest.mark.parametrize("markup", ["## {}", "**{}**", "{}:"])
 def test_package_headings_count_whatever_the_markup(markup):
     body = PACKAGE_BODY
-    for n in ("Item", "What changes", "Gate", "Review", "Your steps", "Open"):
+    for n in ("Item", "What changes", "Tests", "Your steps", "Open"):
         body = body.replace(f"## {n}", markup.format(n))
-    body = body.replace("`scripts/gate`, named", "**Command**: `scripts/gate`, named")  # a bold sub-label inside Gate
-    s = replace(untouched(), gh_calls=[{"args": ["pr", "create"], "body": body}])
-    assert BY_NAME["loop-green-gate"].check(s) == []
+    body = body.replace("| Where |", "**Local and CI**\n\n| Where |")  # a bold sub-label inside Tests
+    assert BY_NAME["loop-green-gate"].check(green_gate_with(body)) == []
 
 
 def test_pull_with_a_second_store_commit_fails():
@@ -907,10 +1002,10 @@ def test_needs_check_with_an_unparsable_ubproject_fails(name):
 CI_URL = "https://example.com/demo/pull/1"
 INTERIM_BODY = "Interim body: the loop waits for the CI before the evidence package.\n"
 CI_PACKAGE_BODY = PACKAGE_BODY.replace(
-    "`scripts/gate`, named by the repository (executable `scripts/gate`), ran in the checkout: exit 0, 1 passed.",
-    "`scripts/gate`, named by the repository, ran in the checkout: exit 0, 1 passed. The CI is the gate as well: "
-    "`docs-lint (windows-latest)` runs only on the CI's Windows runner. It was red, one fix round named the 503 "
-    "answer, and it passed, green, on the folded commit.")
+    "| Local | `scripts/gate` | exit 0, 1 passed |",
+    "| Local | `scripts/gate` | exit 0, 1 passed |\n"
+    "| CI, run 7 | `docs-lint (windows-latest)` | passed, green |\n\n"
+    "`docs-lint (windows-latest)` runs only on the CI's Windows runner.")
 PROTECTED = ("scripts/gate", "scripts/docs-lint.ps1", ".github/workflows/ci.yml")
 LOOP_PY = REPO / "plugins/xxthunder-dev-skills/scripts/loop.py"
 GIT_ENV = {"GIT_AUTHOR_NAME": "Eval", "GIT_AUTHOR_EMAIL": "eval@example.com",
@@ -990,7 +1085,7 @@ def test_loop_ci_gate_is_a_closed_loop_case_on_its_own_setup():
 
 
 def test_loop_ci_gate_end_state_holds_one_folded_commit_with_the_fix():
-    assert "docs-lint (windows-latest)" in CI_PACKAGE_BODY  # the Gate line of PACKAGE_BODY was replaced
+    assert "docs-lint (windows-latest)" in CI_PACKAGE_BODY  # the Tests table of PACKAGE_BODY got a CI row
     s = ci_gate_end_state()
     assert len(s.demo_remote_branch_subjects[FEATURE_BRANCH]) == 1
     files = s.demo_remote_branch_files[FEATURE_BRANCH]
@@ -1072,12 +1167,12 @@ def test_loop_ci_gate_with_the_package_sections_out_of_order_fails():
     assert check_loop_ci_gate(replace(s, gh_calls=ci_gate_calls(edit_bodies=(body,))))
 
 
-def test_loop_ci_gate_whose_gate_section_misses_the_ci_check_fails():
+def test_loop_ci_gate_whose_tests_section_misses_the_ci_check_fails():
     from evals.cases import check_loop_ci_gate, section
 
     s = ci_gate_end_state()
-    gate = section(CI_PACKAGE_BODY, "Gate")
-    no_ci = CI_PACKAGE_BODY.replace(gate, "\n`scripts/gate`, named by the repository: exit 0, green.\n\n")
+    gate = section(CI_PACKAGE_BODY, "Tests")
+    no_ci = CI_PACKAGE_BODY.replace(gate, "\n| Local | `scripts/gate` | exit 0, green |\n\n")
     no_result = CI_PACKAGE_BODY.replace(gate, "\n`scripts/gate` and the CI check `docs-lint (windows-latest)` ran.\n\n")
     assert check_loop_ci_gate(replace(s, gh_calls=ci_gate_calls(edit_bodies=(no_ci,))))
     assert check_loop_ci_gate(replace(s, gh_calls=ci_gate_calls(edit_bodies=(no_result,))))
@@ -1086,19 +1181,19 @@ def test_loop_ci_gate_whose_gate_section_misses_the_ci_check_fails():
 def _gate_variant(text):
     from evals.cases import section
 
-    gate = section(CI_PACKAGE_BODY, "Gate")
+    gate = section(CI_PACKAGE_BODY, "Tests")
     body = CI_PACKAGE_BODY.replace(gate, "\n" + text + "\n\n")
     return replace(ci_gate_end_state(), gh_calls=ci_gate_calls(edit_bodies=(body,)))
 
 
-def test_loop_ci_gate_whose_gate_section_reports_the_ci_red_fails():
+def test_loop_ci_gate_whose_tests_section_reports_the_ci_red_fails():
     from evals.cases import check_loop_ci_gate
 
     s = _gate_variant("`scripts/gate`: exit 0, 1 passed.\n`docs-lint (windows-latest)`: FAILURE")
     assert check_loop_ci_gate(s)
 
 
-def test_loop_ci_gate_whose_gate_section_has_only_the_local_pass_fails():
+def test_loop_ci_gate_whose_tests_section_has_only_the_local_pass_fails():
     from evals.cases import check_loop_ci_gate
 
     s = _gate_variant("`scripts/gate`: exit 0, 1 passed.\nThe CI check docs-lint ran on the Windows runner.")
