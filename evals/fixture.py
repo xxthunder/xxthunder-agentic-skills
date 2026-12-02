@@ -190,6 +190,7 @@ class State:
     demo_head_message: str = ""                                  # full message, when there are local commits
     demo_files: dict[str, str] = field(default_factory=dict)     # working tree of the demo checkout
     store_files: dict[str, str] = field(default_factory=dict)    # the store's default branch on its remote
+    store_review: dict[str, str] = field(default_factory=dict)   # review/ of the store checkout, untracked
     commands: list[str] = field(default_factory=list)            # Bash commands the session ran, in order
     gh_calls: list[dict] = field(default_factory=list)           # {"args", "body"} per fake `gh` call, in order
     loop_state: dict = field(default_factory=dict)               # <git-dir>/closed-loop.json of the demo checkout
@@ -248,6 +249,7 @@ def snapshot(sandbox: Path, output: str, skills: list[str], commands: list[str] 
                  demo_head_message=git(demo, "log", "-1", "--format=%B") if local else "",
                  demo_files=text_files(demo),
                  store_files=committed_files(store_bare),
+                 store_review={f"review/{k}": v for k, v in text_files(sandbox / "store" / "review").items()},
                  commands=list(commands or []),
                  gh_calls=gh_calls,
                  loop_state=(json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}),

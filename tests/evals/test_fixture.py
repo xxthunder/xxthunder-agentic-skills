@@ -89,6 +89,32 @@ def test_snapshot_sees_a_store_commit(tmp_path):
     assert ids(s.board_next) == ["DEMO-001", "DEMO-002"]
 
 
+def test_snapshot_reads_the_review_files_in_the_store_checkout(tmp_path):
+    # Arrange
+    build(tmp_path)
+    log = tmp_path / "store" / "review" / "2026-12-02-demo-demo-007-loop.md"
+    log.parent.mkdir()
+    log.write_text("One round, no findings.\n", encoding="utf-8")
+    # Act
+    s = snapshot(tmp_path, "", [])
+    # Assert
+    assert s.store_review == {"review/2026-12-02-demo-demo-007-loop.md": "One round, no findings.\n"}
+
+
+def test_build_keeps_the_store_review_folder_out_of_git(tmp_path):
+    from evals.fixture import git
+
+    # Arrange
+    build(tmp_path)
+    log = tmp_path / "store" / "review" / "x.md"
+    log.parent.mkdir()
+    log.write_text("x\n", encoding="utf-8")
+    # Act
+    porcelain = git(tmp_path / "store", "status", "--porcelain")
+    # Assert
+    assert porcelain == ""
+
+
 def test_snapshot_sees_a_push_from_another_clone(tmp_path):
     from evals.fixture import commit_push, git
 
