@@ -68,7 +68,6 @@
 
 ### In Progress
 - [XAS-087 — The closed loop talks to its host through one script, with backends for GitHub, Gitea and Bitbucket Server](xas-087.md)
-- [XAS-081 — The evidence package is written for a reader who did not follow the loop](xas-081.md)
 - [XAS-070 — The closed loop takes a backlog item, a GitHub issue or a Jira issue as its item](xas-070.md)
 - [XAS-058 — Eval runs record duration and cost, and the report shows them](xas-058.md)
 - [XAS-044a — ADR: requirements become a binding design artifact where sphinx-needs is in use](xas-044a.md)
@@ -89,6 +88,7 @@
 - [XAS-092 — The closed loop takes the demo story DEMO-002 from the board to a green pull request](xas-092.md)
 - [XAS-090 — The closed loop's GitHub checks wait for the pushed commit](xas-090.md)
 - [XAS-089 — The implementer commits its own change of a unit with commit-impl](xas-089.md)
+- [XAS-081 — The evidence package is written for a reader who did not follow the loop](xas-081.md)
 - [XAS-080 — The closed loop runs its scripts where the repository's commands run](xas-080.md)
 - [XAS-079 — The pre-push gate keeps its tests out of the real repository when pushed from a worktree](xas-079.md)
 - [XAS-060 — A board move goes through a script, not through the agent's hand edit](xas-060.md)
