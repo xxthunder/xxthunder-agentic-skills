@@ -5,11 +5,14 @@
 """List, reply to, add and resolve CriticMarkup marks in one file.
 
 Mirrors the parser of the criticmark-review VS Code extension (src/markup/parse.ts),
-so files written here round trip in the editor. A `.review` file is a sidecar:
-code detection is off, and only `list` and `reply` apply to it.
+so files written here round trip in the editor. The review of a file lives in its
+sidecar `<file>.review`, unless the file is markdown with marks outside code and has no
+sidecar; then it stays inline, as the extension decides (its docs/format.md, "Sidecar
+files"). Name the source file; `list`, `reply`, `comment`, `resolve` and `clean` find
+the sidecar. In a sidecar, code detection is off, and `accept` and `reject` do not apply.
 
     criticmark.py list FILE [--kind K] [--author A] [--open] [--grep TEXT]
-    criticmark.py reply FILE ID TEXT
+    criticmark.py reply FILE ID TEXT [ID TEXT ...]
     criticmark.py comment FILE (--quote TEXT | --line N) TEXT
     criticmark.py accept FILE ID [ID ...]
     criticmark.py reject FILE ID [ID ...]
@@ -214,9 +217,17 @@ def thread_of(parsed: Parsed, index: int) -> Thread:
     raise ValueError(f"#{index + 1} is not part of a comment thread.")
 
 
-def reply(parsed: Parsed, index: int, body: str, author: str, date: str) -> str:
-    last = parsed.nodes[thread_of(parsed, index).last]
-    return parsed.text[: last.end] + comment_markup(body, author, date) + parsed.text[last.end :]
+def reply(parsed: Parsed, replies: list[tuple[int, str]], author: str, date: str) -> str:
+    """Each (mark, text) reply goes after the last comment of its thread; every mark is read against this one parse, so none shifts."""
+    inserts = []
+    for order, (index, body) in enumerate(replies):
+        if (parsed.nodes[index].author or "").lower() == author.lower():
+            raise ValueError(f"#{index + 1} is a comment of {author}; numbers shift after each reply, so run list again.")
+        inserts.append((parsed.nodes[thread_of(parsed, index).last].end, order, comment_markup(body, author, date)))
+    text = parsed.text
+    for end, _, markup in sorted(inserts, reverse=True):  # from the back, so earlier offsets stay valid
+        text = text[:end] + markup + text[end:]
+    return text
 
 
 def _check_new_mark(parsed: Parsed, start: int, end: int) -> None:
@@ -249,6 +260,30 @@ def comment_on_line(parsed: Parsed, line: int, body: str, author: str, date: str
     pos = sum(len(x) + 1 for x in lines[: line - 1]) + len(lines[line - 1].removesuffix("\r"))  # before a CRLF's \r
     _check_new_mark(parsed, pos, pos)
     return parsed.text[:pos] + comment_markup(body, author, date) + parsed.text[pos:]
+
+
+def sidecar_entry(source: str, quote: str | None, line: int | None, body: str, author: str, date: str) -> str:
+    """The new entry for the sidecar of *source*, anchored as the extension's docs/format.md says, without before/after."""
+    if quote is None:
+        lines = source.split("\n")[: source.count("\n") + (not source.endswith("\n"))]
+        if line is None or not 1 <= line <= len(lines):
+            raise ValueError(f"Line {line} does not exist.")
+        quote = lines[line - 1].strip()
+        if not quote:  # a blank line has nothing to quote, so the comment carries the line itself
+            return comment_markup(body, author, date).replace("{", f'{{line="{line}" ', 1)
+    if "\n" in quote or "\r" in quote or "==}" in quote:
+        raise ValueError("A quote must stay on one line and cannot contain ==}.")
+    hits = [m.start() for m in re.finditer(re.escape(quote), source)]
+    if line is None and len(hits) != 1:
+        raise ValueError(f"The quote must occur exactly once; found {len(hits)}.")
+    return f'{{line="{line or line_of(source, hits[0])}"=={quote}==}}' + comment_markup(body, author, date)
+
+
+def append_entry(sidecar: str, source: str, entry: str) -> str:
+    """*entry* after one blank line at the end; line endings follow the sidecar, or the source for a new one."""
+    eol = "\r\n" if "\r\n" in (sidecar or source) else "\n"
+    kept = sidecar.rstrip("\r\n")
+    return (kept + eol + eol if kept.strip() else "") + entry + eol
 
 
 def resolve(parsed: Parsed, indexes: list[int], accept: bool) -> str:
@@ -341,10 +376,9 @@ def main(argv: list[str] | None = None) -> int:
     p_list.add_argument("--author")
     p_list.add_argument("--open", action="store_true", help="skip comments and highlights of resolved threads")
     p_list.add_argument("--grep", help="only marks whose text contains this, ignoring case")
-    p_reply = command("reply", "append a reply to the thread that holds mark ID")
-    p_reply.add_argument("id")
-    p_reply.add_argument("text")
-    p_comment = command("comment", "add a new comment on a quote or at the end of a line")
+    p_reply = command("reply", "append a reply to the thread that holds each mark ID; all IDs as list printed them")
+    p_reply.add_argument("pairs", nargs="+", metavar="ID TEXT")
+    p_comment = command("comment", "add a new comment on a quote or a line: inline at its end, or in the sidecar quoting the line")
     where = p_comment.add_mutually_exclusive_group(required=True)
     where.add_argument("--quote", help="text that occurs exactly once; it gets highlighted")
     where.add_argument("--line", type=int)
@@ -352,25 +386,46 @@ def main(argv: list[str] | None = None) -> int:
     for name, verb in (("accept", "keep"), ("reject", "drop")):
         command(name, f"{verb} the suggested change of each ID, and remove its thread").add_argument("ids", nargs="+")
     command("resolve", "mark the thread that holds each ID as resolved").add_argument("ids", nargs="+")
-    command("clean", "after approval: remove all comments and highlights; fails while a suggestion is open")
+    command("clean", "after approval: remove all comments and highlights, or delete the file's <file>.review; fails while a suggestion is open")
     for p in (p_reply, p_comment):
         p.add_argument("--author", default="Claude")
         p.add_argument("--date", default=datetime.date.today().isoformat())
     args = ap.parse_args(argv)
 
     path: Path = args.file
-    sidecar = path.suffix == ".review"
+
+    def read(p: Path) -> str:
+        with p.open(encoding="utf-8", newline="") as f:  # newline="": keep CRLF as it is
+            return f.read()
+
     try:
-        with path.open(encoding="utf-8", newline="") as f:  # newline="": keep CRLF as it is
-            parsed = parse(f.read(), sidecar)
+        sidecar = path.suffix == ".review"
+        source = None  # read only where needed, so a source that is not UTF-8 still has a sidecar review
+        if not sidecar:
+            path.stat()  # a missing source is an error, also when its review is a sidecar
+            review = path.with_name(path.name + ".review")
+            if path.suffix.lower() in (".md", ".markdown") and not (review.exists() and read(review).strip()):
+                source = read(path)
+            if source is None or not parse(source).nodes:
+                path, sidecar = review, True
+        if sidecar and args.command in ("comment", "clean") and args.file.suffix == ".review":
+            raise ValueError(f"'{args.command}' takes the source file; it finds the sidecar.")
+        if sidecar and args.command in ("accept", "reject"):
+            raise ValueError(f"'{args.command}' does not apply to a sidecar; change the source, then reply.")
+        text = read(path) if not sidecar or path.exists() else ""  # a sidecar not written yet is empty
+        parsed = parse(text, sidecar)
         if args.command == "list":
             for i in _selected(parsed, args.kind, args.author, args.open, args.grep):
                 print(describe(parsed, i))
             return 0
-        if sidecar and args.command != "reply":
-            raise ValueError(f"'{args.command}' does not apply to a sidecar; reply in it, and delete it after approval.")
         if args.command == "reply":
-            new = reply(parsed, _index(parsed, args.id), args.text, args.author, args.date)
+            if len(args.pairs) % 2:
+                raise ValueError("reply takes pairs of ID and TEXT.")
+            pairs = [(_index(parsed, args.pairs[i]), args.pairs[i + 1]) for i in range(0, len(args.pairs), 2)]
+            new = reply(parsed, pairs, args.author, args.date)
+        elif args.command == "comment" and sidecar:
+            source = read(args.file) if source is None else source
+            new = append_entry(text, source, sidecar_entry(source, args.quote, args.line, args.text, args.author, args.date))
         elif args.command == "comment":
             if args.quote is not None:
                 new = comment_on_quote(parsed, args.quote, args.text, args.author, args.date)
@@ -380,6 +435,10 @@ def main(argv: list[str] | None = None) -> int:
             new = mark_resolved(parsed, [_index(parsed, i) for i in args.ids])
         elif args.command in ("accept", "reject"):
             new = resolve(parsed, [_index(parsed, i) for i in args.ids], args.command == "accept")
+        elif sidecar:
+            clean(parsed)  # refuses while a suggestion is open
+            path.unlink(missing_ok=True)
+            return 0
         else:
             new = clean(parsed)
             left = parse(new).nodes

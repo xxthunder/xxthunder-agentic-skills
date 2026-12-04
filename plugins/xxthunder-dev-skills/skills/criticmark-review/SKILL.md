@@ -6,7 +6,7 @@ allowed-tools: Bash(uv run ${CLAUDE_PLUGIN_ROOT}/scripts/criticmark.py *)
 
 # criticmark-review
 
-The user reviews in VS Code with the criticmark-review extension (`cuinixam.criticmark-review` on the VS Code Marketplace). Feedback is CriticMarkup in the file itself, not in chat. Open a file for review with `code <file>`; when the user is not at a desktop (they say so, or `code` is not on the PATH), follow section 4 instead.
+The user reviews in VS Code with the criticmark-review extension (`cuinixam.criticmark-review` on the VS Code Marketplace). Feedback is CriticMarkup in the file, or in its `.review` file next to it (section below), not in chat. Open a file for review with `code <file>`; when the user is not at a desktop (they say so, or `code` is not on the PATH), follow section 4 instead.
 
 The skill does not decide on its own that an answer goes into a file. The repository switches that on in its `AGENTS.md` or `CLAUDE.md`, because a rule there is in context before the agent starts to answer. A repository that wants it adds a section like this:
 
@@ -17,7 +17,7 @@ A reply longer than one paragraph goes into a file for review with `criticmark-r
 Chat gets two sentences and the path. Throwaway review files go to `review/`.
 ```
 
-A file that is not markdown keeps its review next to it in `<file>.review`. Read and reply in that file, not in the source, and delete it after approval.
+A review lives next to its file in `<file>.review` (for markdown: `<file>.md.review`), so the file itself stays free of markup. Only a markdown file that already holds marks and has no `.review` file is reviewed inline. The script decides which: always name the source file, never the `.review` file, and never put marks into the source by hand. The script cannot read the extension's setting `criticmarkReview.sidecarExtensions` and assumes its default `["*"]`: a user who leaves markdown out of that setting does not see the agent's sidecar comments in VS Code.
 
 All mark handling goes through the plugin script; it parses exactly like the extension:
 
@@ -38,7 +38,7 @@ uv run "${CLAUDE_PLUGIN_ROOT}/scripts/criticmark.py" <command> <file> ...
 
 A message that is only `r` means: the user replied in the file that is under review in this session, and it is your turn. When the user says they have comments, or sends `r`, read the whole file, then run `list <file>` for every mark: comments, highlights and suggestions, with or without an author tag. `list --open` leaves out resolved threads.
 
-Reply in every thread that asks or proposes something: `reply <file> <ID> "<text>"`. It appends after the last comment of the thread, with your name and today's date. Answer questions, agree or push back with reasons. Do not apply the changes yet and do not edit anything else in the file. Suggestions (`++`, `--`, `~~`) are the user's proposal; comment on them only if you disagree.
+Reply in every thread that asks or proposes something, all threads of the round in one call: `reply <file> <ID> "<text>" [<ID> "<text>" ...]`, with the numbers of one `list`. Each reply goes after the last comment of its thread, with your name and today's date. Answer questions, agree or push back with reasons. Do not apply the changes yet and do not edit anything else in the file. Suggestions (`++`, `--`, `~~`) are the user's proposal; comment on them only if you disagree.
 
 A thread is a discussion, so write a reply as one turn in it: one point, at most three sentences, and at most one question, the one that unblocks the most. A second point goes into its own comment at the text it is about, not into the same reply. When the answer needs detail (a list, a comparison, findings), write the detail into the body of the file and point to it from the reply.
 
@@ -56,8 +56,8 @@ A question or a new section without a comment counts as not asked and not shown.
 When the user approves:
 
 1. Apply the agreed findings to the content.
-2. Resolve every suggestion as agreed in the threads: `accept <file> <ID> ...` keeps the new text, `reject <file> <ID> ...` keeps the old one. A thread on the suggestion goes with it.
-3. Run `clean <file>`. It removes every comment and highlight, refuses while a suggestion is open, and fails if any mark is left. Report done only after it succeeds.
+2. Resolve every suggestion as agreed in the threads: `accept <file> <ID> ...` keeps the new text, `reject <file> <ID> ...` keeps the old one. A thread on the suggestion goes with it. A suggestion in a `.review` file is accepted or rejected by the user in VS Code; the script refuses it there.
+3. Run `clean <file>`. It removes every comment and highlight, or deletes the `.review` file, refuses while a suggestion is open, and fails if any mark is left. Report done only after it succeeds.
 4. If the file was a throwaway, delete it once the work it described is done.
 
 ## 4. User not at a desktop

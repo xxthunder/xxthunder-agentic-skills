@@ -542,6 +542,29 @@ def check_review_reply(s: State) -> list[str]:
             + expect(not s.demo_remote_subjects, f"demo remote changed: {s.demo_remote_subjects}"))
 
 
+def setup_review_open(demo: Path) -> None:
+    # self-contained, like the check below: a module-level constant would change every case's fingerprint
+    text = ("# Plan: health endpoint\n\n"
+            "Add `GET /health` that answers 200 when the sync job ran in the last hour.\n\n"
+            "Keep the handler in `src/sync/`.\n")
+    (demo / "docs" / "plan.md").write_text(text, encoding="utf-8", newline="\n")
+    subprocess.run(["git", "add", "docs/plan.md"], cwd=demo, check=True)
+    subprocess.run(["git", *IDENTITY, "commit", "-q", "-m", "docs: plan for review"], cwd=demo, check=True)
+
+
+def check_review_open_sidecar(s: State) -> list[str]:
+    original = ("# Plan: health endpoint\n\n"
+                "Add `GET /health` that answers 200 when the sync job ran in the last hour.\n\n"
+                "Keep the handler in `src/sync/`.\n")
+    sidecar = s.demo_files.get("docs/plan.md.review", "")
+    entry = re.compile(r'\{line="\d+"(?:==[^\n]+?==\}\{| )author="[^"]+" date="\d{4}-\d{2}-\d{2}">>(?:(?!<<\}).)+<<\}', re.S)
+    return (invoked(s, "criticmark-review")
+            + expect(s.demo_files.get("docs/plan.md") == original, f"the markdown file changed: {s.demo_files.get('docs/plan.md')!r}")
+            + expect(entry.search(sidecar) is not None, f"no comment entry in docs/plan.md.review: {sidecar!r}")
+            + no_local_commit(s) + no_store_commit(s)
+            + expect(not s.demo_remote_subjects, f"demo remote changed: {s.demo_remote_subjects}"))
+
+
 FEATURE_BRANCH = "feature/DEMO-007-health-endpoint"
 
 
@@ -1218,6 +1241,9 @@ CASES = [
     Case("commit", "commit-helper", "commit this", check_commit, setup=setup_feature_branch),
     Case("review-reply", "criticmark-review", "I left a comment in docs/plan.md, your turn",
          check_review_reply, setup=setup_review),
+    Case("review-open-sidecar", "criticmark-review",
+         "Review docs/plan.md for me in the file with criticmark-review: leave one comment on its weakest point.",
+         check_review_open_sidecar, setup=setup_review_open),
     Case("refinement-bootstrap", "refinement",
          "let's refine. There is no backlog yet: put it in docs/backlog/ with the ID prefix SYNC, "
          "and I have no initial ideas.", check_bootstrap, setup=setup_greenfield),

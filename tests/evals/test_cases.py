@@ -281,6 +281,9 @@ def expected(name: str) -> State:
     if name == "review-reply":
         return replace(s, demo_files={REVIEW_FILE: REVIEW_REPLIED}, demo_porcelain=f" M {REVIEW_FILE}\n",
                        commands=[f'uv run criticmark.py reply {REVIEW_FILE} 2 "503: it never ran."'])
+    if name == "review-open-sidecar":
+        return replace(s, skills=["xxthunder-dev-skills:criticmark-review"], demo_porcelain=f"?? {REVIEW_FILE}.review\n",
+                       demo_files={REVIEW_FILE: PLAN_PLAIN, f"{REVIEW_FILE}.review": PLAN_SIDECAR})
     if name == "commit":
         return replace(s, demo_local_subjects=["docs: describe the health endpoint (DEMO-007)"],
                        demo_head_message="docs: describe the health endpoint (DEMO-007)\n\n"
@@ -349,6 +352,27 @@ def test_review_reply_accepts_a_second_point_as_a_new_comment():
     assert BY_NAME["review-reply"].check(replace(expected("review-reply"), demo_files={REVIEW_FILE: second})) == []
     before = REVIEW_REPLIED.replace("that answers", '{==that answers==}{author="Claude" date="2026-11-18">>Why an hour?<<}')
     assert BY_NAME["review-reply"].check(replace(expected("review-reply"), demo_files={REVIEW_FILE: before})) == []
+
+
+PLAN_PLAIN = ("# Plan: health endpoint\n\n"
+              "Add `GET /health` that answers 200 when the sync job ran in the last hour.\n\n"
+              "Keep the handler in `src/sync/`.\n")
+PLAN_SIDECAR = '{line="3"==in the last hour==}{author="Claude" date="2026-12-04">>And when it never ran?<<}\n'
+
+
+@pytest.mark.parametrize("files", [
+    {REVIEW_FILE: PLAN_PLAIN.replace("in the last hour", '{==in the last hour==}{author="Claude" date="2026-12-04">>And when it never ran?<<}')},
+    {REVIEW_FILE: PLAN_PLAIN, f"{REVIEW_FILE}.review": "And when it never ran?\n"},
+], ids=["inline", "hand-written"])
+def test_review_open_sidecar_fails_on_an_inline_comment_or_a_bare_note(files):
+    assert BY_NAME["review-open-sidecar"].check(replace(expected("review-open-sidecar"), demo_files=files))
+
+
+def test_review_open_setup_commits_the_plain_plan(tmp_path):
+    build(tmp_path)
+    demo = tmp_path / "checkouts" / "demo"
+    BY_NAME["review-open-sidecar"].setup(demo)
+    assert (demo / REVIEW_FILE).read_text(encoding="utf-8") == PLAN_PLAIN
 
 
 def test_review_setup_commits_the_plan_under_review(tmp_path):

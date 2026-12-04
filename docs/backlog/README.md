@@ -79,6 +79,7 @@
 - [XAS-001 — Backlog refinement](xas-001.md)
 
 ### Done
+- [XAS-110 — criticmark-review opens and cleans markdown reviews in a sidecar](xas-110.md)
 - [XAS-106 — Backlog items with a YAML header, older items still read](xas-106.md)
 - [XAS-102 — An eval run on macOS finds the Claude login](xas-102.md)
 - [XAS-101 — criticmark-review: the user reviews in the file, the agent replies in comment threads](xas-101.md)

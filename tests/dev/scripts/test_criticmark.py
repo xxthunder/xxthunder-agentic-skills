@@ -205,3 +205,135 @@ def test_clean_fails_when_unwrapping_a_highlight_forms_a_new_mark(tmp_path: Path
     source = "a {{==>>x==}<<} b\n"  # the highlight's text, unwrapped, closes into a comment
     assert run(tmp_path, source, "clean") == (1, source)
     assert "marks are left after cleaning" in capsys.readouterr().err
+
+
+def test_reply_to_several_threads_in_one_call_lands_each_in_its_own(tmp_path: Path) -> None:
+    code, text = run(tmp_path, SAMPLE, "reply", "2", "Because.", "5", "Yes.", "2", "And more.", "--date", "2026-11-12")
+    assert code == 0
+    assert '{>>Claude: legacy<<}{author="Claude" date="2026-11-12">>Because.<<}{author="Claude" date="2026-11-12">>And more.<<}\n' in text
+    assert '{>>ok?<<}{author="Claude" date="2026-11-12">>Yes.<<}\n' in text
+
+
+@pytest.mark.parametrize("args", [("3", "Shifted."), ("2", "ok", "3", "Shifted."), ("2",)])
+def test_reply_refuses_a_mark_of_the_replying_author_or_an_odd_pair(tmp_path: Path, args: tuple[str, ...]) -> None:
+    assert run(tmp_path, SAMPLE, "reply", *args) == (1, SAMPLE)
+
+
+def read(path: Path) -> str:
+    """A file the script wrote, in LF; it must not mix line endings."""
+    out = path.read_bytes().decode("utf-8")
+    if EOL == "\r\n":
+        assert "\n" not in out.replace("\r\n", ""), f"mixed line endings: {out!r}"
+    return out.replace("\r\n", "\n")
+
+
+PLAIN = "# Plan\n\n  Ship it on Friday.  \n\nThen rest.\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "entry"),
+    [
+        ("plan.md", ("--quote", "on Friday"), '{line="3"==on Friday==}{author="Claude" date="2026-12-04">>Why?<<}'),
+        ("plan.MARKDOWN", ("--line", "3"), '{line="3"==Ship it on Friday.==}{author="Claude" date="2026-12-04">>Why?<<}'),
+        ("plan.md", ("--line", "2"), '{line="2" author="Claude" date="2026-12-04">>Why?<<}'),
+        ("main.c", ("--quote", "Then rest."), '{line="5"==Then rest.==}{author="Claude" date="2026-12-04">>Why?<<}'),
+    ],
+)
+def test_comment_on_a_file_without_marks_writes_its_sidecar(tmp_path: Path, name: str, args: tuple[str, str], entry: str) -> None:
+    assert run(tmp_path, PLAIN, "comment", *args, "Why?", "--date", "2026-12-04", name=name) == (0, PLAIN)
+    sidecar = tmp_path / f"{name}.review"
+    assert read(sidecar) == entry + "\n"
+    assert main(["comment", str(tmp_path / name), "--quote", "# Plan", "And this?", "--date", "2026-12-04"]) == 0
+    assert read(sidecar) == entry + '\n\n{line="1"==# Plan==}{author="Claude" date="2026-12-04">>And this?<<}\n'
+
+
+def test_comment_appends_to_an_existing_sidecar_even_when_the_markdown_has_marks(tmp_path: Path) -> None:
+    (tmp_path / "plan.md.review").write_bytes('{line="1"==a==}{>>x?<<}\n\n\n'.replace("\n", EOL).encode())
+    source = "a {>>plain text now<<}\n"
+    assert run(tmp_path, source, "comment", "--line", "1", "y?", "--date", "2026-12-04", name="plan.md") == (0, source)
+    assert read(tmp_path / "plan.md.review") == '{line="1"==a==}{>>x?<<}\n\n{line="1"==a {>>plain text now<<}==}{author="Claude" date="2026-12-04">>y?<<}\n'
+
+
+def test_comment_on_markdown_with_marks_stays_inline(tmp_path: Path) -> None:
+    code, text = run(tmp_path, SAMPLE, "comment", "--quote", "like it", "Say more.", "--date", "2026-12-04")
+    assert code == 0
+    assert '{==like it==}{author="Claude" date="2026-12-04">>Say more.<<}' in text
+    assert not (tmp_path / "note.md.review").exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (("--quote", "i"), "exactly once"),
+        (("--quote", "it\nThen"), "one line"),
+        (("--line", "6"), "Line 6 does not exist"),
+        (("--line", "0"), "Line 0 does not exist"),
+    ],
+)
+def test_a_refused_sidecar_comment_writes_no_sidecar(tmp_path: Path, capsys: pytest.CaptureFixture[str], args: tuple[str, str], message: str) -> None:
+    assert run(tmp_path, PLAIN, "comment", *args, "x", name="plan.md") == (1, PLAIN)
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "plan.md.review").exists()
+
+
+def test_a_line_holding_the_highlight_end_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    source = "x ==} y\n"
+    assert run(tmp_path, source, "comment", "--line", "1", "x", name="main.c") == (1, source)
+    assert "==}" in capsys.readouterr().err
+    assert not (tmp_path / "main.c.review").exists()
+
+
+SIDECAR = '{line="3"==Ship it==}{author="Max" date="2026-12-04">>Why Friday?<<}\n\n{line="5"~~Then rest.~>Then test.~~}\n'
+
+
+def test_list_reply_and_resolve_on_the_source_work_in_its_sidecar(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "plan.md.review").write_bytes(SIDECAR.replace("\n", EOL).encode())
+    assert run(tmp_path, PLAIN, "list", name="plan.md") == (0, PLAIN)
+    assert capsys.readouterr().out.splitlines() == [
+        "#1 L1 highlight: Ship it",
+        "#2 L1 comment thread=#2 Max 2026-12-04: Why Friday?",
+        "#3 L3 substitution: Then rest. -> Then test.",
+    ]
+    assert run(tmp_path, PLAIN, "reply", "2", "Release day.", "--date", "2026-12-04", name="plan.md") == (0, PLAIN)
+    assert run(tmp_path, PLAIN, "resolve", "2", name="plan.md") == (0, PLAIN)
+    assert read(tmp_path / "plan.md.review") == SIDECAR.replace(
+        '{author="Max" date="2026-12-04">>Why Friday?<<}',
+        '{author="Max" date="2026-12-04" status="resolved">>Why Friday?<<}{author="Claude" date="2026-12-04">>Release day.<<}',
+    )
+
+
+@pytest.mark.parametrize("command", ["accept", "reject"])
+def test_accept_and_reject_stay_refused_on_a_sidecar(tmp_path: Path, command: str) -> None:
+    (tmp_path / "plan.md.review").write_bytes(SIDECAR.replace("\n", EOL).encode())
+    assert run(tmp_path, PLAIN, command, "3", name="plan.md") == (1, PLAIN)
+    assert read(tmp_path / "plan.md.review") == SIDECAR
+
+
+def test_clean_on_the_source_waits_for_open_suggestions_then_deletes_the_sidecar(tmp_path: Path) -> None:
+    sidecar = tmp_path / "plan.md.review"
+    sidecar.write_bytes(SIDECAR.replace("\n", EOL).encode())
+    assert run(tmp_path, PLAIN, "clean", name="plan.md") == (1, PLAIN)
+    assert read(sidecar) == SIDECAR
+    sidecar.write_bytes(SIDECAR.split("\n\n")[0].encode())
+    assert run(tmp_path, PLAIN, "clean", name="plan.md") == (0, PLAIN)
+    assert not sidecar.exists()
+
+
+def test_clean_on_a_file_without_marks_or_sidecar_changes_nothing(tmp_path: Path) -> None:
+    assert run(tmp_path, PLAIN, "clean", name="plan.md") == (0, PLAIN)
+    assert not (tmp_path / "plan.md.review").exists()
+
+
+@pytest.mark.parametrize("empty", ["", " \n\n"])
+def test_an_empty_sidecar_leaves_markdown_with_marks_inline(tmp_path: Path, empty: str) -> None:
+    (tmp_path / "note.md.review").write_bytes(empty.encode())
+    code, text = run(tmp_path, SAMPLE, "comment", "--quote", "like it", "Say more.", "--date", "2026-12-04")
+    assert code == 0
+    assert '{==like it==}{author="Claude" date="2026-12-04">>Say more.<<}' in text
+    assert (tmp_path / "note.md.review").read_bytes() == empty.encode()
+
+
+def test_comment_on_line_one_of_an_empty_file_has_no_anchor(tmp_path: Path) -> None:
+    assert run(tmp_path, "", "comment", "--line", "1", "Start here?", "--date", "2026-12-04", name="plan.md") == (0, "")
+    # an empty source has no line ending to follow, so the new sidecar takes LF
+    assert (tmp_path / "plan.md.review").read_bytes() == b'{line="1" author="Claude" date="2026-12-04">>Start here?<<}\n'
