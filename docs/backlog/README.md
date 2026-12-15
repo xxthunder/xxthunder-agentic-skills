@@ -9,7 +9,6 @@
 ## Table of Contents
 
 ### Open
-- [XAS-111 — The closed loop ends with a fast-forward of the default branch when the target repository names that way](xas-111.md)
 - [XAS-109 — The closed loop works with a pull request from a fork](xas-109.md)
 - [XAS-108 — The closed loop's Gitea backend serves a Forgejo host](xas-108.md)
 - [XAS-107 — Loose ends of the YAML item header, and eval runs that never started](xas-107.md)
@@ -67,6 +66,7 @@
 - [XAS-003 — Multi-agent skill authoring (single source, multi-target)](xas-003.md)
 
 ### In Progress
+- [XAS-111 — The closed loop ends with a fast-forward of the default branch when the target repository names that way](xas-111.md)
 - [XAS-093 — A board card links an item in a personal Bitbucket Server repository](xas-093.md)
 - [XAS-087 — The closed loop talks to its host through one script, with backends for GitHub, Gitea and Bitbucket Server](xas-087.md)
 - [XAS-070 — The closed loop takes a backlog item, a GitHub issue or a Jira issue as its item](xas-070.md)
