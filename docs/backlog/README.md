@@ -67,7 +67,6 @@
 
 ### In Progress
 - [XAS-111 — The closed loop ends with a fast-forward of the default branch when the target repository names that way](xas-111.md)
-- [XAS-093 — A board card links an item in a personal Bitbucket Server repository](xas-093.md)
 - [XAS-087 — The closed loop talks to its host through one script, with backends for GitHub, Gitea and Bitbucket Server](xas-087.md)
 - [XAS-070 — The closed loop takes a backlog item, a GitHub issue or a Jira issue as its item](xas-070.md)
 - [XAS-058 — Eval runs record duration and cost, and the report shows them](xas-058.md)
@@ -87,6 +86,7 @@
 - [XAS-098 — An eval case covers the closed loop's CI as the gate, and each eval run has its own HOME](xas-098.md)
 - [XAS-097 — The closed loop's GitHub checks read a re-run check by its newest attempt](xas-097.md)
 - [XAS-094 — The closed loop's GitHub checks never read an empty check list as green, and name the checks they read](xas-094.md)
+- [XAS-093 — A board card links an item in a personal Bitbucket Server repository](xas-093.md)
 - [XAS-092 — The closed loop takes the demo story DEMO-002 from the board to a green pull request](xas-092.md)
 - [XAS-090 — The closed loop's GitHub checks wait for the pushed commit](xas-090.md)
 - [XAS-089 — The implementer commits its own change of a unit with commit-impl](xas-089.md)
