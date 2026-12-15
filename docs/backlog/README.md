@@ -9,6 +9,7 @@
 ## Table of Contents
 
 ### Open
+- [XAS-111 — The closed loop ends with a fast-forward of the default branch when the target repository names that way](xas-111.md)
 - [XAS-109 — The closed loop works with a pull request from a fork](xas-109.md)
 - [XAS-108 — The closed loop's Gitea backend serves a Forgejo host](xas-108.md)
 - [XAS-107 — Loose ends of the YAML item header, and eval runs that never started](xas-107.md)
