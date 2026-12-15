@@ -16,6 +16,7 @@ WEB = "https://example.com/team/demo"
 DOCS = f"{WEB}/src/branch/develop/docs/backlog"
 GITHUB_WEB = "https://github.com/team/demo"
 BITBUCKET_WEB = "https://bitbucket.example.com/projects/TEAM/repos/demo"
+PERSONAL_BITBUCKET_WEB = "https://bitbucket.example.com/users/jdoe/repos/demo"
 
 REGISTRY_HEAD = "# Repositories\n\n| Repo | Remote | IDs | What it is |\n|---|---|---|---|\n"
 REGISTRY = REGISTRY_HEAD + f"| [demo]({WEB}) | `git@example.com:team/demo.git` | DEMO | Demo service |\n"
@@ -399,3 +400,22 @@ def test_put_with_a_detached_head_and_no_origin_head_is_refused(tmp_path, capsys
 
     git(repo, "checkout", "-q", "develop")
     assert_put_works(b, r, backlog_dir)
+
+
+def test_put_link_on_a_personal_bitbucket_server_repo_uses_browse(tmp_path):
+    # Arrange
+    backlog_dir = make_backlog(tmp_path)
+    registry = (
+        REGISTRY_HEAD
+        + f"| [demo]({PERSONAL_BITBUCKET_WEB}) | `ssh://git@bitbucket.example.com:7999/~jdoe/demo.git` | DEMO | Demo service |\n"
+    )
+    b, r = setup(tmp_path, INTRO + HEAD, registry)
+
+    # Act
+    code = put(b, r, backlog_dir)
+
+    # Assert
+    assert code == 0
+    assert read(b) == INTRO + HEAD + (
+        f"| [DEMO-007]({PERSONAL_BITBUCKET_WEB}/browse/docs/backlog/demo-007.md) · [demo]({PERSONAL_BITBUCKET_WEB}) — Health endpoint | |\n"
+    )

@@ -16,6 +16,7 @@ import board
 WEB = "https://example.com/team/demo"
 OTHER_WEB = "https://example.com/team/other"
 DOCS = f"{WEB}/src/branch/develop/docs/backlog"
+PERSONAL_BITBUCKET_WEB = "https://bitbucket.example.com/users/jdoe/repos/demo"
 JIRA = "https://jira.example.com"
 
 REGISTRY = (
@@ -70,12 +71,12 @@ def make_backlog(tmp_path: Path, items, substories=()) -> Path:
     return b
 
 
-def setup(tmp_path: Path, text: str) -> tuple[Path, Path]:
+def setup(tmp_path: Path, text: str, registry: str = REGISTRY) -> tuple[Path, Path]:
     """Write a board and the registry under *tmp_path*; return (board, registry)."""
     b = tmp_path / "board.md"
     r = tmp_path / "repos.md"
     b.write_bytes(text.encode("utf-8"))
-    r.write_bytes(REGISTRY.encode("utf-8"))
+    r.write_bytes(registry.encode("utf-8"))
     return b, r
 
 
@@ -131,6 +132,25 @@ def test_pull_without_a_card_makes_a_new_one_on_top_of_in_progress(tmp_path, cap
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("changed:")
     assert lines[1] == "title: Health endpoint"
+
+
+def test_pull_link_on_a_personal_bitbucket_server_repo_uses_browse(tmp_path):
+    # Arrange
+    backlog_dir = make_backlog(tmp_path, [("DEMO-007", "Health endpoint", "In Progress")])
+    registry = (
+        "# Repositories\n\n| Repo | Remote | IDs | What it is |\n|---|---|---|---|\n"
+        f"| [demo]({PERSONAL_BITBUCKET_WEB}) | `ssh://git@bitbucket.example.com:7999/~jdoe/demo.git` | DEMO | Demo service |\n"
+    )
+    b, r = setup(tmp_path, INTRO + HEAD, registry)
+
+    # Act
+    code = pull(b, r, backlog_dir)
+
+    # Assert
+    assert code == 0
+    assert read(b) == INTRO + HEAD + (
+        f"| | [DEMO-007]({PERSONAL_BITBUCKET_WEB}/browse/docs/backlog/demo-007.md) · [demo]({PERSONAL_BITBUCKET_WEB}) — Health endpoint |\n"
+    )
 
 
 def test_pull_of_a_card_already_in_progress_leaves_it_in_place(tmp_path, capsys):
