@@ -202,7 +202,7 @@ def item_url(web: str, branch: str, item_id: str) -> str:
     name = f"{BACKLOG_IN_REPO}/{item_id.lower()}.md"
     if parts.hostname == "github.com":
         return f"{web}/blob/{branch}/{name}"
-    if re.search(r"/projects/[^/]+/repos/[^/]+", parts.path):
+    if re.search(r"/(projects|users)/[^/]+/repos/[^/]+", parts.path):
         return f"{web}/browse/{name}"
     return f"{web}/src/branch/{branch}/{name}"
 
