@@ -18,7 +18,6 @@
 - [XAS-100 — loop.py find locates a container worktree without walking the checkout](xas-100.md)
 - [XAS-099 — An eval run on Windows reads no login from the real APPDATA](xas-099.md)
 - [XAS-096 — The evidence package's steps name the pull request without its number](xas-096.md)
-- [XAS-093 — A board card links an item in a personal Bitbucket Server repository](xas-093.md)
 - [XAS-091 — Subprocess coverage measures only the scripts under test, not the test fakes](xas-091.md)
 - [XAS-088 — XAS-044b's deferred review findings](xas-088.md)
 - [XAS-085 — design-record's mechanical ADR steps run through a script](xas-085.md)
@@ -67,6 +66,7 @@
 - [XAS-003 — Multi-agent skill authoring (single source, multi-target)](xas-003.md)
 
 ### In Progress
+- [XAS-093 — A board card links an item in a personal Bitbucket Server repository](xas-093.md)
 - [XAS-087 — The closed loop talks to its host through one script, with backends for GitHub, Gitea and Bitbucket Server](xas-087.md)
 - [XAS-070 — The closed loop takes a backlog item, a GitHub issue or a Jira issue as its item](xas-070.md)
 - [XAS-058 — Eval runs record duration and cost, and the report shows them](xas-058.md)
