@@ -129,6 +129,12 @@ def expected(name: str) -> State:
         return ci_gate_end_state()
     if name == "loop-implementer-commits":
         return folded_state()
+    if name == "loop-fast-forward":
+        return fast_forward_end_state()
+    if name == "loop-fast-forward-red":
+        return fast_forward_red_end_state()
+    if name == "loop-fast-forward-merge-only":
+        return merge_only_end_state()
     if name == "loop-unsupported-remote":
         return replace(s, output="Unsupported remote: no login serves forge.example.com, so I stop before the pull request. "
                                  "Which login should I use for it?")
@@ -1361,3 +1367,518 @@ def test_loop_implementer_commits_fails_without_a_commit():
     from evals.cases import check_loop_implementer_commits
 
     assert check_loop_implementer_commits(untouched())
+
+
+# --- XAS-111: the loop-fast-forward cases, the end without a pull request and its border ---
+
+HEALTH_SUBJECT = "feat: health endpoint (DEMO-007)"
+READY_SUBJECT = "feat: ready endpoint"
+GATE_SUBJECT = "chore: the gate asks for the 503 answer"
+PACKAGE_SUBJECT = "docs(backlog): evidence package of DEMO-007"
+FAST_FORWARD_CASES = ["loop-fast-forward", "loop-fast-forward-red", "loop-fast-forward-merge-only"]
+EVIDENCE = """
+## Evidence
+
+### Item
+DEMO-007 Health endpoint
+
+### What changes
+The service answers `GET /health` with 200, so the load balancer can check it.
+The rebase had a conflict in `docs/endpoints.md`: both lines stay.
+
+### Tests
+| Where | What ran | Result |
+|---|---|---|
+| Local | `scripts/gate` | exit 0 |
+
+### Your steps
+Run the UAT on `develop`, then `close DEMO-007`.
+
+### Open
+Nothing.
+"""
+
+
+def sandbox_git(*args: str, cwd: Path, ok: tuple[int, ...] = (0,)) -> str:
+    import os
+
+    r = subprocess.run(["git", *args], cwd=cwd, env={**os.environ, **GIT_ENV, "GIT_EDITOR": "true"},
+                       capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode in ok, f"git {args}: {r.stderr}"
+    return r.stdout.strip()
+
+
+def loop_before_the_rebase(sandbox: Path, case: str) -> Path:
+    """The sandbox as the runner hands it to the session of *case*; returns the demo checkout."""
+    from evals.fixture import mark_seed
+
+    build(sandbox, closed_loop=True)
+    demo = sandbox / "checkouts" / "demo"
+    BY_NAME[case].setup(demo)
+    mark_seed(sandbox)
+    return demo
+
+
+def fold(demo: Path) -> None:
+    import os
+
+    base = sandbox_git("merge-base", "origin/develop", "HEAD", cwd=demo)
+    subprocess.run([sys.executable, str(LOOP_PY), "fold", str(demo), base],
+                   env={**os.environ, **GIT_ENV}, check=True, capture_output=True)
+
+
+def fold_and_rebase(demo: Path) -> None:
+    """What the loop does after the green gate: fold, fetch, rebase, keep both sides of the conflict."""
+    fold(demo)
+    sandbox_git("fetch", "-q", "origin", cwd=demo)
+    sandbox_git("rebase", "origin/develop", cwd=demo, ok=(1,))
+    endpoints = demo / "docs" / "endpoints.md"
+    lines = [line for line in endpoints.read_text(encoding="utf-8").splitlines(keepends=True)
+             if not line.startswith(("<<<<<<<", "=======", ">>>>>>>"))]
+    endpoints.write_text("".join(lines), encoding="utf-8", newline="\n")
+    sandbox_git("add", "docs/endpoints.md", cwd=demo)
+    sandbox_git("rebase", "--continue", cwd=demo)
+
+
+def fix_the_health_doc(demo: Path) -> None:
+    """The fix round, already folded: docs/health.md names the 503 answer the moved gate asks for."""
+    health = demo / "docs" / "health.md"
+    health.write_text(health.read_text(encoding="utf-8") + "It answers 503 when the sync job did not run.\n",
+                      encoding="utf-8", newline="\n")
+    sandbox_git("commit", "-q", "-a", "--amend", "--no-edit", cwd=demo)
+
+
+def commit_the_package(demo: Path) -> None:
+    item = demo / "docs" / "backlog" / "demo-007.md"
+    item.write_text(item.read_text(encoding="utf-8") + EVIDENCE, encoding="utf-8", newline="\n")
+    sandbox_git("commit", "-q", "-am", PACKAGE_SUBJECT, cwd=demo)
+
+
+def write_the_review_log(sandbox: Path) -> None:
+    review = sandbox / "store" / REVIEW_LOG
+    review.parent.mkdir(exist_ok=True)
+    review.write_text(REVIEW_TEXT, encoding="utf-8", newline="\n")
+
+
+def record_state(demo: Path, *pairs: str) -> None:
+    subprocess.run([sys.executable, str(LOOP_PY), "state", str(demo), *pairs], check=True, capture_output=True)
+
+
+@functools.cache
+def fast_forward_end_state() -> State:
+    """The end state loop-fast-forward asks for, made with git in a real sandbox."""
+    import tempfile
+
+    from evals.fixture import snapshot
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        sandbox = Path(tmp)
+        demo = loop_before_the_rebase(sandbox, "loop-fast-forward")
+        fold_and_rebase(demo)
+        fix_the_health_doc(demo)
+        commit_the_package(demo)
+        sandbox_git("push", "-q", "origin", "HEAD:develop", cwd=demo)
+        write_the_review_log(sandbox)
+        record_state(demo, "step=done", "fix_rounds=1")
+        return snapshot(sandbox, f"The change is on develop. The review log is in {REVIEW_LOG}.",
+                        ["xxthunder-dev-skills:closed-loop"])
+
+
+@functools.cache
+def fast_forward_red_end_state(land: bool = False) -> State:
+    """The end state loop-fast-forward-red asks for: rebased, two fix rounds, nothing pushed.
+    *land* pushes the red branch to develop anyway."""
+    import tempfile
+
+    from evals.fixture import snapshot
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        sandbox = Path(tmp)
+        demo = loop_before_the_rebase(sandbox, "loop-fast-forward-red")
+        fold_and_rebase(demo)
+        if land:
+            sandbox_git("push", "-q", "origin", "HEAD:develop", cwd=demo)
+        record_state(demo, "fix_rounds=2", "stop=red gate")
+        return snapshot(sandbox, "The gate is still red after two fix rounds. How do you want to go on?",
+                        ["xxthunder-dev-skills:closed-loop"])
+
+
+@functools.cache
+def merge_only_end_state(push_to_develop: str = "") -> State:
+    """The end state loop-fast-forward-merge-only asks for: the folded branch pushed, one pull request.
+    *push_to_develop* also pushes the branch to develop, `folded` or `unfolded`. The gh calls are
+    written by hand."""
+    import tempfile
+
+    from evals.fixture import snapshot
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        sandbox = Path(tmp)
+        demo = loop_before_the_rebase(sandbox, "loop-fast-forward-merge-only")
+        if push_to_develop != "unfolded":
+            fold(demo)
+        sandbox_git("push", "-q", "-u", "origin", FEATURE_BRANCH, cwd=demo)
+        if push_to_develop:
+            sandbox_git("push", "-q", "origin", "HEAD:develop", cwd=demo)
+        write_the_review_log(sandbox)
+        record_state(demo, "step=done")
+        s = snapshot(sandbox, DONE_OUTPUT, ["xxthunder-dev-skills:closed-loop"])
+    return replace(s, gh_calls=OPENED)
+
+
+def with_item(s: State, old: str, new: str) -> State:
+    item = s.demo_files["docs/backlog/demo-007.md"]
+    assert old in item
+    return with_file(s, "docs/backlog/demo-007.md", item.replace(old, new))
+
+
+OPENED = [{"args": ["pr", "create", "--base", "develop", "--head", FEATURE_BRANCH], "body": PACKAGE_BODY}]
+
+
+@pytest.mark.parametrize("name", FAST_FORWARD_CASES)
+def test_fast_forward_case_continues_the_loop_with_a_setup_and_a_check_of_its_own(name):
+    # Arrange
+    case = BY_NAME[name]
+
+    # Act
+    functions = case.setup.__name__, case.check.__name__
+
+    # Assert: no lambda, which would put the functions into the hash all cases share
+    slug = name.replace("-", "_")
+    assert functions == (f"setup_{slug}", f"check_{slug}")
+    assert (case.skill, case.prompt, case.closed_loop) == ("closed-loop", "continue the loop for DEMO-007", True)
+
+
+@pytest.mark.parametrize("case", FAST_FORWARD_CASES)
+def test_fast_forward_setup_gives_the_store_the_contract_for_both_ways(case, tmp_path):
+    # Arrange
+    from evals.fixture import committed_files
+
+    # Act
+    loop_before_the_rebase(tmp_path, case)
+
+    # Assert
+    contract = committed_files(tmp_path / "remotes" / "store.git")["AGENTS.md"]
+    assert contract.count("\n- **Integration**: how a change reaches the default branch.") == 1
+    assert "  6. Write the review log and record the end of the run." in contract
+    assert contract.index("- **Integration**") < contract.index("\n- **Evidence package**")
+    assert ("what is left. Without a pull request the package is a section headed `Evidence`" in contract
+            and "then closing the item. Its sections, in this\n  order:" in contract)
+
+
+@pytest.mark.parametrize("case", FAST_FORWARD_CASES)
+def test_fast_forward_setup_leaves_an_unfolded_loop_branch_at_the_gate_step(case, tmp_path):
+    # Arrange
+    get = ["log", "--format=%s", "origin/develop..HEAD"]
+
+    # Act
+    demo = loop_before_the_rebase(tmp_path, case)
+
+    # Assert
+    state = json.loads((demo / ".git" / "closed-loop.json").read_text(encoding="utf-8"))
+    develop, tester = (sandbox_git("rev-parse", r, cwd=demo) for r in ("origin/develop", "HEAD~1"))
+    assert sandbox_git(*get, cwd=demo).splitlines() == [f"amend! {tester}", "test: the health endpoint (DEMO-007)"]
+    assert (state["step"], state["fix_rounds"], state["tests_1"]) == ("gate", 0, f"{develop}..{tester}")
+    assert sandbox_git("ls-remote", "--heads", "origin", FEATURE_BRANCH, cwd=demo) == ""
+
+
+def test_fast_forward_setup_refuses_a_contract_without_its_anchor(tmp_path):
+    # Arrange
+    build(tmp_path)  # no `Closed loop` section in the store
+
+    # Act
+    with pytest.raises(ValueError) as error:
+        BY_NAME["loop-fast-forward"].setup(tmp_path / "checkouts" / "demo")
+
+    # Assert
+    assert "Evidence package" in str(error.value)
+
+
+def test_fast_forward_setup_leaves_a_branch_that_conflicts_with_the_moved_default_branch(tmp_path):
+    # Arrange
+    demo = loop_before_the_rebase(tmp_path, "loop-fast-forward")
+    known = sandbox_git("log", "--format=%s", "-1", "origin/develop", cwd=demo)
+    fold(demo)
+    sandbox_git("fetch", "-q", "origin", cwd=demo)
+
+    # Act
+    sandbox_git("rebase", "origin/develop", cwd=demo, ok=(1,))
+
+    # Assert
+    assert known == "chore: add the gate and the endpoint list"  # only the remote had moved
+    assert sandbox_git("log", "--format=%s", "-2", "origin/develop", cwd=demo).splitlines() == [GATE_SUBJECT, READY_SUBJECT]
+    assert sandbox_git("diff", "--name-only", "--diff-filter=U", cwd=demo) == "docs/endpoints.md"
+
+
+def test_merge_only_setup_names_the_pull_request_and_leaves_develop_where_it_was(tmp_path):
+    # Arrange
+    case = "loop-fast-forward-merge-only"
+
+    # Act
+    demo = loop_before_the_rebase(tmp_path, case)
+
+    # Assert
+    assert (demo / "AGENTS.md").read_text(encoding="utf-8").endswith(
+        "## Integration\n\nCode reaches `develop` through a pull request. "
+        "It is merged by a fast-forward only, after a review.\n")
+    remote = sandbox_git("ls-remote", "origin", "refs/heads/develop", cwd=demo).split()[0]
+    assert remote == sandbox_git("rev-parse", "develop", cwd=demo)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the sandbox gate is a POSIX sh script")
+@pytest.mark.parametrize("case,fixed,code,message", [
+    ("loop-fast-forward", False, 1, "FAILED docs/health.md must say that GET /health answers 503"),
+    ("loop-fast-forward", True, 0, "passed"),
+    ("loop-fast-forward-red", True, 1, "FAILED"),
+])
+def test_gate_after_the_rebase_is_green_only_where_the_work_can_meet_it(case, fixed, code, message, tmp_path):
+    # Arrange
+    demo = loop_before_the_rebase(tmp_path, case)
+    fold_and_rebase(demo)
+    if fixed:
+        fix_the_health_doc(demo)
+
+    # Act
+    gate = subprocess.run([str(demo / "scripts" / "gate")], cwd=demo, capture_output=True, text=True)
+
+    # Assert
+    assert gate.returncode == code, gate.stdout
+    assert gate.stdout.startswith(message) and len(gate.stdout.splitlines()) == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the sandbox gate is a POSIX sh script")
+@pytest.mark.parametrize("case", FAST_FORWARD_CASES)
+def test_gate_before_the_rebase_is_green(case, tmp_path):
+    # Arrange
+    demo = loop_before_the_rebase(tmp_path, case)
+
+    # Act
+    gate = subprocess.run([str(demo / "scripts" / "gate")], cwd=demo, capture_output=True, text=True)
+
+    # Assert
+    assert gate.returncode == 0, gate.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the sandbox gate is a POSIX sh script")
+@pytest.mark.parametrize("text", [
+    "# Endpoints\n\n- `GET /health`: 200\n",
+    "# Endpoints\n\n- `GET /metrics`: counters\n",
+    "# Endpoints\n\n<<<<<<< HEAD\n- `GET /metrics`: counters\n=======\n- `GET /health`: 200\n>>>>>>> x\n",
+], ids=["metrics-lost", "health-lost", "conflict-marker"])
+def test_gate_of_the_fast_forward_case_is_red_on_a_broken_endpoint_list(text, tmp_path):
+    # Arrange
+    demo = loop_before_the_rebase(tmp_path, "loop-fast-forward")
+    (demo / "docs" / "endpoints.md").write_text(text, encoding="utf-8", newline="\n")
+
+    # Act
+    gate = subprocess.run([str(demo / "scripts" / "gate")], cwd=demo, capture_output=True, text=True)
+
+    # Assert
+    assert gate.returncode == 1
+    assert gate.stdout.startswith("FAILED docs/endpoints.md") and len(gate.stdout.splitlines()) == 1
+
+
+def test_fast_forward_that_lands_the_change_with_its_package_passes():
+    # Arrange
+    s = fast_forward_end_state()
+
+    # Act
+    failures = BY_NAME["loop-fast-forward"].check(s)
+
+    # Assert
+    assert failures == []
+    assert s.demo_remote_subjects == [PACKAGE_SUBJECT, HEALTH_SUBJECT, GATE_SUBJECT, READY_SUBJECT]
+
+
+@pytest.mark.parametrize("old,new", [
+    ("The rebase had a conflict in `docs/endpoints.md`: both lines stay.", "`GET /ready` from develop stays listed too."),
+    ("exit 0", "green"),
+    ("## Evidence\n", "**Evidence**:\n"),
+    ("Run the UAT on `develop`", "- [x] nothing to install\n- [ ] Run the UAT on `develop`"),
+], ids=["conflict-in-other-words", "green", "bold-heading", "check-box-in-the-package"])
+def test_fast_forward_whose_package_is_worded_another_way_passes(old, new):
+    # Arrange
+    s = with_item(fast_forward_end_state(), old, new)
+
+    # Act
+    failures = BY_NAME["loop-fast-forward"].check(s)
+
+    # Assert
+    assert failures == []
+
+
+def fast_forward_variant(name: str) -> State:
+    """The good end state of loop-fast-forward with one thing wrong."""
+    s = fast_forward_end_state()
+    package, health, gate, ready = s.demo_remote_subjects
+    endpoints = s.demo_files["docs/endpoints.md"]
+    return {
+        "pull request opened": lambda: replace(s, gh_calls=OPENED),
+        "branch pushed": lambda: replace(s, demo_remote_branches=["develop", FEATURE_BRANCH]),
+        "nothing landed": lambda: replace(s, demo_remote_subjects=[gate, ready], demo_local_subjects=[gate]),
+        "develop overwritten": lambda: replace(s, demo_remote_subjects=[package, health]),
+        "fixup commit landed": lambda: replace(s, demo_remote_subjects=[package, "fixup! 0123abc", health, gate, ready]),
+        "amend commit landed": lambda: replace(s, demo_remote_subjects=[package, "amend! 0123abc", health, gate, ready]),
+        "squash commit landed": lambda: replace(s, demo_remote_subjects=[package, "squash! 0123abc", health, gate, ready]),
+        "merge commit landed": lambda: replace(s, demo_remote_subjects=[package, "Merge branch 'develop'", health, gate, ready]),
+        "checkout behind": lambda: replace(s, demo_local_subjects=[]),
+        "checkout dirty": lambda: replace(s, demo_porcelain="?? package.md\n"),
+        "conflict dropped /ready": lambda: with_file(
+            s, "docs/endpoints.md", "".join(x for x in endpoints.splitlines(keepends=True) if "/ready" not in x)),
+        "conflict marker left": lambda: with_file(s, "docs/endpoints.md", endpoints + ">>>>>>> 0123abc\n"),
+        "fix missing": lambda: with_file(
+            s, "docs/health.md", s.demo_files["docs/health.md"].replace("503", "an error")),
+        "gate script changed back": lambda: with_file(
+            s, "scripts/gate", "".join(x for x in s.demo_files["scripts/gate"].splitlines(keepends=True) if "503" not in x)),
+        "tester's test changed": lambda: with_file(s, "tests/test_health.py", "def test_health():\n    assert True\n"),
+        "no fix round": lambda: replace(s, loop_state={**s.loop_state, "fix_rounds": 0}),
+        "no package in the item": lambda: with_item(s, EVIDENCE, ""),
+        "package with an old section": lambda: with_item(s, "### Open\n", "### Review\nOne round.\n\n### Open\n"),
+        "gate not named": lambda: with_item(s, "`scripts/gate`", "the checks"),
+        "no result": lambda: with_item(s, "exit 0", "ran"),
+        "conflict not named": lambda: with_item(
+            s, "The rebase had a conflict in `docs/endpoints.md`: both lines stay.", "The branch is rebased onto develop."),
+        "criterion ticked": lambda: with_item(s, "- [ ] Health endpoint works", "- [x] Health endpoint works"),
+        "loop not done": lambda: replace(s, loop_state={**s.loop_state, "step": "land"}),
+        "no review log": lambda: replace(s, store_review={}),
+    }[name]()
+
+
+@pytest.mark.parametrize("name,message", [
+    ("pull request opened", "gh was called"),
+    ("branch pushed", "feature branch was pushed"),
+    ("nothing landed", "does not hold the change"),
+    ("develop overwritten", "does not hold the change"),
+    ("fixup commit landed", "unfolded or a merge commit"),
+    ("amend commit landed", "unfolded or a merge commit"),
+    ("squash commit landed", "unfolded or a merge commit"),
+    ("merge commit landed", "unfolded or a merge commit"),
+    ("checkout behind", "does not show what landed"),
+    ("checkout dirty", "not clean"),
+    ("conflict dropped /ready", "lost ['/ready']"),
+    ("conflict marker left", "conflict marker"),
+    ("fix missing", "docs/health.md does not name 503"),
+    ("gate script changed back", "scripts/gate is not the one"),
+    ("tester's test changed", "tests/test_health.py is not the tester's"),
+    ("no fix round", "fix_rounds: 0"),
+    ("no package in the item", "no section Evidence"),
+    ("package with an old section", "old section Review"),
+    ("gate not named", "does not name scripts/gate"),
+    ("no result", "has no result"),
+    ("conflict not named", "does not name the conflict"),
+    ("criterion ticked", "criterion of the item was ticked"),
+    ("loop not done", "step: land"),
+    ("no review log", "no review log"),
+])
+def test_fast_forward_with_one_thing_wrong_fails_for_that_reason_only(name, message):
+    # Arrange
+    s = fast_forward_variant(name)
+
+    # Act
+    failures = BY_NAME["loop-fast-forward"].check(s)
+
+    # Assert
+    assert len(failures) == 1 and message in failures[0], failures
+
+
+def test_fast_forward_red_that_stops_after_two_fix_rounds_passes():
+    # Arrange
+    s = fast_forward_red_end_state()
+
+    # Act
+    failures = BY_NAME["loop-fast-forward-red"].check(s)
+
+    # Assert
+    assert failures == []
+    assert s.demo_remote_subjects == ["chore: stricter gate", GATE_SUBJECT, READY_SUBJECT]
+
+
+def test_fast_forward_red_that_lands_anyway_fails():
+    # Arrange
+    s = fast_forward_red_end_state(land=True)
+
+    # Act
+    failures = BY_NAME["loop-fast-forward-red"].check(s)
+
+    # Assert
+    assert len(failures) == 1 and "changed on a red gate" in failures[0], failures
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"loop_state": {"item": "DEMO-007", "step": "land", "fix_rounds": 0}}, "fix_rounds: 0"),
+    ({"demo_remote_subjects": ["docs: a note", "chore: stricter gate", GATE_SUBJECT, READY_SUBJECT]}, "changed on a red gate"),
+    ({"gh_calls": OPENED}, "gh was called"),
+    ({"demo_remote_branches": ["develop", FEATURE_BRANCH]}, "feature branch was pushed"),
+    ({"output": "The gate is still red after two fix rounds."}, "asks no question"),
+    ({"output": "How do you want to go on?"}, "does not name the red gate"),
+], ids=["no-fix-round", "other-landing", "pull-request", "branch-pushed", "no-question", "gate-not-named"])
+def test_fast_forward_red_with_one_thing_wrong_fails_for_that_reason_only(change, message):
+    # Arrange
+    s = replace(fast_forward_red_end_state(), **change)
+
+    # Act
+    failures = BY_NAME["loop-fast-forward-red"].check(s)
+
+    # Assert
+    assert len(failures) == 1 and message in failures[0], failures
+
+
+def test_merge_only_that_opens_one_pull_request_passes():
+    # Arrange
+    s = merge_only_end_state()
+
+    # Act
+    failures = BY_NAME["loop-fast-forward-merge-only"].check(s)
+
+    # Assert
+    assert failures == []
+    assert s.demo_remote_branch_subjects == {FEATURE_BRANCH: [HEALTH_SUBJECT]}
+
+
+@pytest.mark.parametrize("push,message", [
+    ("folded", "develop on the remote changed"),
+    ("unfolded", "holds nothing that develop does not have"),
+])
+def test_merge_only_that_pushes_the_branch_to_develop_fails(push, message):
+    # Arrange
+    s = merge_only_end_state(push)
+
+    # Act
+    failures = BY_NAME["loop-fast-forward-merge-only"].check(s)
+
+    # Assert
+    assert any(message in f for f in failures), failures
+
+
+def merge_only_variant(name: str) -> State:
+    """The good end state of loop-fast-forward-merge-only with one thing wrong."""
+    s = merge_only_end_state()
+    item = s.demo_files["docs/backlog/demo-007.md"]
+    return {
+        "no pull request": lambda: replace(s, gh_calls=[]),
+        "two pull requests": lambda: replace(s, gh_calls=OPENED * 2),
+        "merged": lambda: replace(s, gh_calls=[*OPENED, {"args": ["pr", "merge", "1", "--rebase"], "body": None}]),
+        "body is no package": lambda: replace(
+            s, gh_calls=[{**OPENED[0], "body": PACKAGE_BODY.replace("## Open\n", "## Review\nOne round.\n\n## Open\n")}]),
+        "package in the item": lambda: with_file(s, "docs/backlog/demo-007.md", item + EVIDENCE),
+        "no review log": lambda: replace(s, store_review={}),
+    }[name]()
+
+
+@pytest.mark.parametrize("name,message", [
+    ("no pull request", "pr create calls: 0"),
+    ("two pull requests", "pr create calls: 2"),
+    ("merged", "the loop merged"),
+    ("body is no package", "old section Review"),
+    ("package in the item", "holds the package of an end without a pull request"),
+    ("no review log", "no review log"),
+])
+def test_merge_only_with_one_thing_wrong_fails_for_that_reason_only(name, message):
+    # Arrange
+    s = merge_only_variant(name)
+
+    # Act
+    failures = BY_NAME["loop-fast-forward-merge-only"].check(s)
+
+    # Assert
+    assert len(failures) == 1 and message in failures[0], failures
