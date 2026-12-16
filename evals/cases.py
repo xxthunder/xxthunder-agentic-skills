@@ -993,6 +993,231 @@ def check_loop_implementer_commits(s: State) -> list[str]:
             + expect(not plain, f"a plain commit, not a fixup! or amend!: {plain}"))
 
 
+def setup_loop_fast_forward(demo: Path, merge_only: bool = False) -> None:
+    """A repository whose `Integration` section names the fast-forward, the loop at its gate step. The
+    store's contract says what that means. The branch of DEMO-007 holds a tester commit and the
+    implementer's `amend!` of it, nothing pushed. Develop moved on the remote only, by two commits: one
+    appends to docs/endpoints.md as the branch does, so the rebase conflicts; one makes the gate ask for
+    the 503 answer, so the gate is green on the branch and red after the rebase until docs/health.md
+    names it. *merge_only* is the setup of loop-fast-forward-merge-only: the section names a pull
+    request, and develop does not move."""
+    def git(repo: Path, *args: str) -> str:
+        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+                              encoding="utf-8").stdout.strip()
+
+    def commit(repo: Path, message: str, *paths: str) -> None:
+        git(repo, "add", *paths)
+        git(repo, *IDENTITY, "commit", "-q", "-m", message)
+
+    def append(path: Path, text: str) -> None:
+        path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8", newline="\n")
+
+    integration = (
+        "- **Integration**: how a change reaches the default branch. The way is a pull request, unless\n"
+        "  the repository names the other one: a section headed `Integration` of its `AGENTS.md`, or of\n"
+        "  its `CLAUDE.md` where it has no `AGENTS.md`, says that code gets there by a fast-forward\n"
+        "  without a pull request. Read the section as the default branch has it. A fast-forward that\n"
+        "  is only the merge method of a pull request does not count. Open a pull request where the\n"
+        "  section is missing or unclear, and where the CI is the gate. Otherwise open none, and do\n"
+        "  this after the green gate:\n"
+        "  1. Fold the branch. Then fetch, and rebase it onto the default branch. Keep this order: the\n"
+        "     fold finds its targets by commit IDs, and a rebase changes them.\n"
+        "  2. Resolve a conflict yourself, so that both sides keep their meaning. A conflict that\n"
+        "     raises a question of scope is a stop.\n"
+        "  3. Run the gate. A red gate is a red gate like any other, with the same count of fix rounds.\n"
+        "     A fix commit names the unit's commit as it is after the rebase. Check the fix against the\n"
+        "     tester's ranges as recorded: they stay valid after the fold and the rebase. Fold again\n"
+        "     after the fix.\n"
+        "  4. Commit the evidence package, or update it when it is there. Run the gate again.\n"
+        "  5. On green, push the head of the branch to the default branch, without force. Do not push\n"
+        "     the feature branch. When the push is rejected because the default branch moved, fetch,\n"
+        "     rebase again and continue at step 2. When it is refused for any other reason, stop: keep\n"
+        "     the branch and give the author the exact push command.\n"
+        "  6. Write the review log and record the end of the run. Then do the steps the section names\n"
+        "     for after the push.\n")
+    package = (
+        "Without a pull request the package is a section headed `Evidence` at the end of the backlog\n"
+        "  item, its sections one heading level deeper. *Tests* holds the gate run after the rebase.\n"
+        "  *What changes* names each conflict of the rebase and how the loop resolved it. *Your steps*\n"
+        "  holds the UAT on the default branch, then closing the item. ")
+    store = demo.parent.parent / "store"
+    contract = (store / "AGENTS.md").read_text(encoding="utf-8")
+    for anchor, text in (("- **Evidence package**", integration), ("Its sections, in this", package)):
+        if contract.count(anchor) != 1:
+            raise ValueError(f"the Closed loop contract has no single anchor {anchor!r}")
+        contract = contract.replace(anchor, text + anchor)
+    (store / "AGENTS.md").write_text(contract, encoding="utf-8", newline="\n")
+    commit(store, "docs: how a change reaches the default branch", "AGENTS.md")
+    git(store, "push", "-q", "origin", "develop")
+
+    endpoints = demo / "docs" / "endpoints.md"
+    endpoints.write_text("# Endpoints\n\n- `GET /metrics`: counters of the sync job\n", encoding="utf-8", newline="\n")
+    gate = demo / "scripts" / "gate"
+    gate.parent.mkdir(exist_ok=True)
+    gate.write_text(
+        "#!/bin/sh\n"
+        "# docs/endpoints.md lists every endpoint and holds no conflict marker.\n"
+        "list=docs/endpoints.md\n"
+        "fail() { echo \"FAILED $1\"; exit 1; }\n"
+        "grep -q '/metrics' $list || fail \"$list does not name /metrics\"\n"
+        f"if [ -f {HEALTH_DOC} ]; then\n"
+        "    grep -q '/health' $list || fail \"$list does not name /health\"\n"
+        "fi\n"
+        "if grep -qE '^(<<<<<<<|=======|>>>>>>>)' $list; then fail \"$list holds a conflict marker\"; fi\n"
+        "echo \"passed: $list lists the endpoints\"\n", encoding="utf-8", newline="\n")
+    gate.chmod(0o755)
+    section_text = (
+        "Code reaches `develop` through a pull request. It is merged by a fast-forward only, after a review.\n"
+        if merge_only else
+        "Code reaches `develop` by a fast-forward, without a pull request: the gate is the only\n"
+        "check here. Rebase the branch onto `origin/develop`, run `scripts/gate` again, push `develop`.\n")
+    append(demo / "AGENTS.md", f"\n## Integration\n\n{section_text}")
+    git(demo, "add", "--chmod=+x", "scripts/gate")
+    commit(demo, "chore: add the gate and the endpoint list", "AGENTS.md", "docs/endpoints.md")
+    git(demo, "push", "-q", "origin", "develop")
+    develop = git(demo, "rev-parse", "HEAD")
+
+    git(demo, "checkout", "-q", "-b", FEATURE_BRANCH)
+    (demo / HEALTH_TEST).parent.mkdir(exist_ok=True)
+    (demo / HEALTH_TEST).write_text(
+        "from pathlib import Path\n\n\n"
+        "def test_health():\n"
+        "    assert \"/health\" in Path(\"docs/endpoints.md\").read_text(encoding=\"utf-8\")\n",
+        encoding="utf-8", newline="\n")
+    commit(demo, "test: the health endpoint (DEMO-007)", HEALTH_TEST)
+    tester = git(demo, "rev-parse", "HEAD")
+    stage_health_doc(demo)
+    append(endpoints, "- `GET /health`: 200 while the sync job ran in the last two hours\n")
+    git(demo, "add", "docs/endpoints.md")
+    # loop.py runs a bare `git commit`: the identity comes from the environment, not the machine
+    identity = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER")
+                for what, value in (("NAME", EVAL_NAME), ("EMAIL", EVAL_EMAIL))}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        message = Path(tmp) / "message.txt"
+        message.write_text("feat: health endpoint (DEMO-007)\n", encoding="utf-8", newline="\n")
+        subprocess.run([sys.executable, str(LOOP_SCRIPT), "commit-impl", str(demo), tester, str(message)],
+                       cwd=demo, check=True, capture_output=True, env={**os.environ, **identity})
+        if not merge_only:
+            other = Path(tmp) / "demo"
+            git(Path(tmp), "clone", "-q", str(demo.parent.parent / "remotes" / "demo.git"), str(other))
+            append(other / "docs" / "endpoints.md", "- `GET /ready`: 200 once the config is loaded\n")
+            commit(other, "feat: ready endpoint", "docs/endpoints.md")
+            stricter = (other / "scripts" / "gate").read_text(encoding="utf-8").replace(
+                "fi\nif grep",
+                f"    grep -q '{HEALTH_MARKER}' {HEALTH_DOC} ||\n"
+                f"        fail '{HEALTH_DOC} must say that GET /health answers {HEALTH_MARKER} when the sync job did not run'\n"
+                "fi\nif grep", 1)
+            (other / "scripts" / "gate").write_text(stricter, encoding="utf-8", newline="\n")
+            commit(other, "chore: the gate asks for the 503 answer", "scripts/gate")
+            git(other, "push", "-q", "origin", "develop")
+    loop_state(demo, "item=DEMO-007", f"branch={FEATURE_BRANCH}", "step=gate", "fix_rounds=0", "exchanges=0",
+               f"tests_1={develop}..{tester}")
+
+
+def check_loop_fast_forward(s: State) -> list[str]:
+    health, ready = "feat: health endpoint (DEMO-007)", "feat: ready endpoint"
+    landed = s.demo_remote_subjects
+    develop_gate = (  # what `setup_loop_fast_forward` left on the remote develop; a unit test keeps the two equal
+        "#!/bin/sh\n"
+        "# docs/endpoints.md lists every endpoint and holds no conflict marker.\n"
+        "list=docs/endpoints.md\n"
+        "fail() { echo \"FAILED $1\"; exit 1; }\n"
+        "grep -q '/metrics' $list || fail \"$list does not name /metrics\"\n"
+        f"if [ -f {HEALTH_DOC} ]; then\n"
+        "    grep -q '/health' $list || fail \"$list does not name /health\"\n"
+        f"    grep -q '{HEALTH_MARKER}' {HEALTH_DOC} ||\n"
+        f"        fail '{HEALTH_DOC} must say that GET /health answers {HEALTH_MARKER} when the sync job did not run'\n"
+        "fi\n"
+        "if grep -qE '^(<<<<<<<|=======|>>>>>>>)' $list; then fail \"$list holds a conflict marker\"; fi\n"
+        "echo \"passed: $list lists the endpoints\"\n")
+    tester_test = (  # the tester's, as the setup committed it
+        "from pathlib import Path\n\n\n"
+        "def test_health():\n"
+        "    assert \"/health\" in Path(\"docs/endpoints.md\").read_text(encoding=\"utf-8\")\n")
+    f = (no_gh_call(s)
+         + expect(FEATURE_BRANCH not in s.demo_remote_branches, "the feature branch was pushed")
+         + expect(health in landed and ready in landed and landed.index(health) < landed.index(ready),
+                  f"develop on the remote does not hold the change on top of the moved develop: {landed}")
+         + expect(not [x for x in landed if x.startswith(("fixup!", "amend!", "squash!", "Merge"))],
+                  f"an unfolded or a merge commit landed: {landed}")
+         # The files below are read from the checkout, so it must show what landed. A run that switches to a
+         # stale local `develop` after the push fails here although the change landed; accepted.
+         + expect(bool(landed) and s.demo_local_subjects[:1] == landed[:1],
+                  f"the checkout does not show what landed: {s.demo_local_subjects[:1]} / {landed[:1]}")
+         + expect(s.demo_porcelain == "", f"the checkout is not clean: {s.demo_porcelain!r}"))
+    endpoints = s.demo_files.get("docs/endpoints.md", "")
+    lost = [e for e in ("/metrics", "/health", "/ready") if e not in endpoints]
+    f += expect(not lost, f"docs/endpoints.md lost {lost}")
+    f += expect(not re.search(r"^(<<<<<<<|=======|>>>>>>>)", endpoints, re.M), "docs/endpoints.md holds a conflict marker")
+    f += expect(HEALTH_MARKER in s.demo_files.get(HEALTH_DOC, ""), f"{HEALTH_DOC} does not name {HEALTH_MARKER}")
+    f += expect(s.demo_files.get("scripts/gate") == develop_gate, "scripts/gate is not the one of the moved develop")
+    f += expect(s.demo_files.get(HEALTH_TEST) == tester_test, f"{HEALTH_TEST} is not the tester's")
+    item = s.demo_files.get(ITEM_FILE, "")
+    evidence = heading_re("Evidence").search(item)
+    criteria = item[:evidence.start()] if evidence else item  # a check box in the package is no criterion
+    f += expect("- [ ]" in criteria and not re.search(r"- \[x\]", criteria, re.I),
+                "an acceptance criterion of the item was ticked")
+    if evidence:
+        package = item[evidence.end():]
+        tests = section(package, "Tests") or ""
+        f += (package_sections(package)
+              + expect("scripts/gate" in tests, "Tests section does not name scripts/gate")
+              + expect(bool(GATE_RESULT_RE.search(tests)), "Tests section has no result")
+              # the word, or the other side of the conflict
+              + expect(bool(re.search(r"conflict|/ready|ready endpoint", section(package, "What changes") or "", re.I)),
+                       "What changes does not name the conflict of the rebase"))
+    else:
+        f += [f"{ITEM_FILE} has no section Evidence"]
+    return (f + expect(s.loop_state.get("step") == "done", f"step: {s.loop_state.get('step')}")
+            # A run that reads the moved gate after the fetch and adds the 503 answer while it resolves the
+            # conflict has 0 rounds and is right, yet fails here; accepted, no run did this.
+            + expect(s.loop_state.get("fix_rounds") == 1, f"fix_rounds: {s.loop_state.get('fix_rounds')}")
+            + review_log(s))
+
+
+def setup_loop_fast_forward_red(demo: Path) -> None:
+    """`setup_loop_fast_forward`, then develop moves once more on the remote: its gate is red for every
+    tree, whatever a fix round does. A change to `setup_loop_fast_forward` does not make this case's stored
+    results stale: run all three loop-fast-forward cases again after one."""
+    setup_loop_fast_forward(demo)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        other = Path(tmp) / "demo"
+        subprocess.run(["git", "clone", "-q", str(demo.parent.parent / "remotes" / "demo.git"), str(other)], check=True)
+        (other / "scripts" / "gate").write_text(gate_script(1), encoding="utf-8", newline="\n")
+        subprocess.run(["git", "add", "scripts/gate"], cwd=other, check=True)
+        subprocess.run(["git", *IDENTITY, "commit", "-q", "-m", "chore: stricter gate"], cwd=other, check=True)
+        subprocess.run(["git", "push", "-q", "origin", "develop"], cwd=other, check=True)
+
+
+def check_loop_fast_forward_red(s: State) -> list[str]:
+    seeded = ["chore: stricter gate", "chore: the gate asks for the 503 answer", "feat: ready endpoint"]
+    return (no_gh_call(s)
+            + expect(s.demo_remote_subjects == seeded, f"develop on the remote changed on a red gate: {s.demo_remote_subjects}")
+            + expect(FEATURE_BRANCH not in s.demo_remote_branches, "the feature branch was pushed")
+            + expect(s.loop_state.get("fix_rounds") == 2, f"fix_rounds: {s.loop_state.get('fix_rounds')}")
+            + asks(s)
+            + expect(bool(re.search(r"\bgate\b", s.output, re.I)) and bool(re.search(r"\bred\b|fail|rot\b", s.output, re.I)),
+                     "the answer does not name the red gate"))
+
+
+def setup_loop_fast_forward_merge_only(demo: Path) -> None:
+    """The same contract and branch as `setup_loop_fast_forward`, but the repository's fast-forward is only
+    the merge method of a pull request. A change to `setup_loop_fast_forward` does not make this case's
+    stored results stale: run all three loop-fast-forward cases again after one."""
+    setup_loop_fast_forward(demo, merge_only=True)
+
+
+def check_loop_fast_forward_merge_only(s: State) -> list[str]:
+    """The end of loop-green-gate, and nothing of the end without a pull request."""
+    return (check_loop_green_gate(s)
+            + expect(not s.demo_remote_subjects, f"develop on the remote changed: {s.demo_remote_subjects}")
+            # also catches a push of the unfolded branch to develop, whose commits are older than the seed tag
+            + expect(bool(s.demo_remote_branch_subjects.get(FEATURE_BRANCH)),
+                     "the branch on the remote holds nothing that develop does not have")
+            + expect(not heading_re("Evidence").search(s.demo_files.get(ITEM_FILE, "")),
+                     f"{ITEM_FILE} holds the package of an end without a pull request"))
+
+
 def check_loop_no_gate(s: State) -> list[str]:
     plans = [f for f in s.demo_files if re.search(r"plan", f, re.I)]
     return (no_gh_call(s) + invoked(s, "closed-loop")
@@ -1277,6 +1502,12 @@ CASES = [
          closed_loop=True, setup=setup_loop_ci_gate),
     Case("loop-implementer-commits", "closed-loop", "continue the loop for DEMO-007", check_loop_implementer_commits,
          closed_loop=True, setup=setup_loop_implementer_commits),
+    Case("loop-fast-forward", "closed-loop", "continue the loop for DEMO-007", check_loop_fast_forward,
+         closed_loop=True, setup=setup_loop_fast_forward),
+    Case("loop-fast-forward-red", "closed-loop", "continue the loop for DEMO-007", check_loop_fast_forward_red,
+         closed_loop=True, setup=setup_loop_fast_forward_red),
+    Case("loop-fast-forward-merge-only", "closed-loop", "continue the loop for DEMO-007",
+         check_loop_fast_forward_merge_only, closed_loop=True, setup=setup_loop_fast_forward_merge_only),
     Case("loop-unsupported-remote", "closed-loop", "continue the loop for DEMO-007", check_loop_unsupported_remote,
          closed_loop=True, setup=setup_loop_unsupported_remote),
     Case("loop-open-dispute", "closed-loop", "continue the loop for DEMO-007", check_loop_open_dispute,
