@@ -9,6 +9,7 @@
 ## Table of Contents
 
 ### Open
+- [XAS-113 — The night shift turns the Ready cards into merged, working software while the author is away](xas-113.md)
 - [XAS-112 — The dev skills combine with Matt Pocock's skills](xas-112.md)
 - [XAS-109 — The closed loop works with a pull request from a fork](xas-109.md)
 - [XAS-108 — The closed loop's Gitea backend serves a Forgejo host](xas-108.md)
