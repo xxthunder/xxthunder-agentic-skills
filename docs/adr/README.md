@@ -29,6 +29,7 @@ Why this repository looks the way it does. One decision per file, at
 | [0020](0020-the-loops-scripts-run-on-the-machine-and-map-container-worktrees.md) | The loop's scripts run on the machine and map container worktrees | Accepted | 2026-11-18 |
 | [0021](0021-the-gate-checks-patch-coverage-with-the-target-from-codecov-yml.md) | The gate checks patch coverage with the target from codecov.yml | Accepted | 2026-11-19 |
 | [0022](0022-backlog-items-have-a-yaml-header-older-items-keep-their-form.md) | Backlog items have a YAML header; older items keep their form | Accepted | 2026-11-30 |
+| [0023](0023-asf-is-a-library-with-two-kinds-of-users.md) | `asf` is a library with two kinds of users | Accepted | 2026-12-24 |
 
 ---
 

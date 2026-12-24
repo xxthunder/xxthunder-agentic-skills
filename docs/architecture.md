@@ -112,8 +112,9 @@ flowchart TB
 **`xxthunder-dev-skills`** — ten skills, all markdown, plus three pieces of
 executable code: a `SessionStart` hook under `hooks/` (`hooks.json`, an
 extensionless `session-start`, and a polyglot `run-hook.cmd` that locates a
-bash on Windows), and six plugin-level scripts under `scripts/`: `adr.py`,
-`backlog.py`, `board.py`, `host.py`, `loop.py` and `store`.
+bash on Windows), and seven plugin-level scripts under `scripts/`: `adr.py`,
+`backlog.py`, `board.py`, `criticmark.py`, `host.py`, `loop.py` and `store`, and the
+helper module `gitpaths.py`; plus the package `asf` that `backlog.py` and `board.py` launch.
 
 `scripts/` is the plugin's place for executable helpers **shared by more than
 one skill**; a helper used by a single skill stays in that skill's own
@@ -126,17 +127,17 @@ an `@path` import line (one section in one place, XAS-045), and
 commits-and-pushes into it, with one rebase retry. `learnings` calls it with
 the `LEARNINGS` prefix, `logbook` with `LOGBOOK`, `next`, `backlog-ops` and
 `closed-loop` with `BOARD`; `closed-loop` also reads a target repository's own
-`Closed loop` section with it. The stores may be one repo or several. `backlog.py` is a PEP 723 Python script
-run with `uv run`; `refinement` and `backlog-ops` call it for every mechanical
+`Closed loop` section with it. The stores may be one repo or several. `backlog.py` is a small launcher, run with `uv run`;
+its code is `asf/backlog.py` (ADR-0023). `refinement` and `backlog-ops` call it for every mechanical
 backlog step — allocating an ID, setting a status with its epic cascade,
 regenerating the README table of contents from the item files (ADR-0009), and
 checking the backlog. `next` calls its one read-only command, `show`, which
 prints an item's ID, status, priority and title — with `--repo`, for another
 repository, read at its remote's default branch without touching its working
-tree. `board.py`, a PEP 723 script like it, makes every change to the board
+tree. `board.py`, a launcher like it for `asf/board.py`, makes every change to the board
 — `put` and `drop` from `next`, `pull` and `close` from `backlog-ops` — and
 owns the board's format: columns, card, escaping, links (ADR-0017). It reads
-an item's title fresh through `backlog.py`'s parser, gives no card to an epic
+an item's title fresh through the parser in `asf.backlog`, gives no card to an epic
 or the standing refinement item, and says `changed:` or `unchanged:`, so the
 skill commits only a real change. `loop.py` is one of the three
 scripts here that a single skill calls: `closed-loop` runs it, and the eval
@@ -194,6 +195,14 @@ commit in the board's store per pull and per close, moving the item's card
 (ADR-0011). It reaches `logbook` by suggestion only — one line after a pull,
 one after a close — the same seam `commit-helper` uses towards `design-record`.
 The board and the logbook know nothing of each other.
+
+The package `asf` is the code of `backlog.py` and `board.py`, with a
+`pyproject.toml` next to the scripts. It has two kinds of users: the skills run
+the two launchers, and another tool, such as a web board, installs the
+distribution `asf-backlog` from git at a fixed commit and imports the functions
+that `asf/__init__.py` lists. Those functions only read; the interface may
+change with any commit (ADR-0023). `adr.py` imports `read_text` and `write_text`
+from `asf.backlog`.
 
 **`xxthunder-paperless-skills`** — three skills carrying eight PEP 723 helper
 scripts run via `uv run`: `naps2-scan` (3 scripts), `simplex-merge` (1),
