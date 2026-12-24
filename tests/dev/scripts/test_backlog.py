@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import backlog
+from asf import backlog
 
 NOTES = "---\n\n## Notes\n\n- **ID prefix**: `SC` (shortcuts)\n"
 
@@ -1033,7 +1033,7 @@ def test_repo_serves_show_only(tmp_path, remote, capsys, command):
 
 # ---------- command line ----------
 
-SCRIPT = Path(backlog.__file__)
+SCRIPT = Path(__file__).resolve().parents[3] / "plugins" / "xxthunder-dev-skills" / "scripts" / "backlog.py"
 
 
 def test_cli_toc_rewrites_the_readme(tmp_path):

@@ -30,7 +30,7 @@ from tomlkit.container import Container
 from tomlkit.exceptions import TOMLKitError
 from tomlkit.items import AoT, Comment, Table, Whitespace
 
-from backlog import read_text, write_text
+from asf.backlog import read_text, write_text
 
 ADR_DIRS = ("docs/adr", "docs/architecture/adr")  # in the order design-record looks for them
 ADR_FILE_RE = re.compile(r"^(\d{4})-.+\.md$")

@@ -10,7 +10,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import board
+from asf import board
 
 WEB = "https://example.com/team/demo"
 DOCS = f"{WEB}/src/branch/develop/docs/backlog"
