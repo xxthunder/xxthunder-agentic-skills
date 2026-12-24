@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from host_fakes import FakeGitea, commit_on_feat, env, fake_bin, log, repo, run, write_tea, write_tea_config
+from host_fakes import FakeGitea, commit_on_feat, env, fake_bin, hide_tool, log, repo, run, write_tea, write_tea_config
 
 TOKEN = "secret-t"
 SHA = "abc123"
@@ -29,6 +29,8 @@ def setup(tmp_path, api, with_tea=True):
     write_tea_config(tmp_path, api.port)
     work = repo(tmp_path, f"http://127.0.0.1:{api.port}/o/r.git")
     e = env(tmp_path, bin_dir)
+    if not with_tea:
+        hide_tool(e, "tea")  # a real tea on this machine must not answer
     e["FAKE_TEA_MARK"] = str(tmp_path / "tea-created")
     return work, e
 
