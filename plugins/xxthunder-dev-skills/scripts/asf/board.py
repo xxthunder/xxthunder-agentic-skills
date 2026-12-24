@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
-from asf.backlog import (BACKLOG_IN_REPO, REMOTE, BacklogError, Item, epics, git, is_work_in_progress, item_path, parse_item,
-                     read_text, remote_backlog, write_text)
+from asf.backlog import (BACKLOG_IN_REPO, REMOTE, BacklogError, Item, epics, git, is_work_in_progress, item_path,
+                         parse_item, read_text, remote_backlog, write_text)
 
 COLUMNS = ["Next", "In Progress"]
 # The first two header cells of the registry tables we read: value is "is it the Jira table".
@@ -39,6 +39,16 @@ class RegistryEntry:
     site: str  # the Site column of a Jira project (its base URL); empty for a repo
     jira: bool
     key: str = ""  # the Key column of a Jira project; empty for a repo
+    remote: str = ""  # the Remote column of a repo, without backticks; empty for a Jira project
+
+
+@dataclass(frozen=True)
+class Card:
+    """A card of the *Next* column: its repo's name, its ID and its reason ('' for none)."""
+
+    repo: str
+    id: str
+    reason: str
 
 
 @dataclass
@@ -81,7 +91,8 @@ def read_registry(path: Path) -> dict[str, RegistryEntry]:
             continue
         second = cells[1].strip("`")
         entries[link.group(1)] = RegistryEntry(link.group(1), link.group(2), second if kind else "", kind,
-                                               cells[2].strip("`") if kind and len(cells) > 2 else "")
+                                               cells[2].strip("`") if kind and len(cells) > 2 else "",
+                                               "" if kind else second)
     return entries
 
 
@@ -216,6 +227,24 @@ def card_reason(card: str, title: str | None) -> str:
     if rest.startswith(fresh + REASON_SEP):
         return rest[len(fresh) + len(REASON_SEP):]
     return rest.rsplit(REASON_SEP, 1)[1] if REASON_SEP in rest else ""
+
+
+def read_order(board: Path) -> list[Card]:
+    """The cards of *Next*, rank 1 first.
+
+    A card whose title contains ' · ' and has no reason gives the tail of its title as the
+    reason: the title cannot be told apart from a title with a reason (XAS-074, a known
+    limit that is a scope decision of XAS-114).
+    """
+    text, _ = read_text(board)
+    cards = []
+    for cell in find_table(text.split("\n")).columns[0]:
+        identity = card_id(cell)
+        if identity is None:
+            raise BacklogError(f"a cell of Next is no card: {cell}")
+        reason = card_reason(cell, card_title(cell)).replace("\\|", "|")
+        cards.append(Card(identity[1], identity[0], reason))
+    return cards
 
 
 def read_item(directory: Path | None, checkout: Path | None, item_id: str) -> tuple[Item, bool, str]:
