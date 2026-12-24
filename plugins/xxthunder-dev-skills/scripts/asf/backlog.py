@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -78,6 +78,7 @@ class Item:
     marked: bool
     priority: str | None = None
     header: bool = False
+    text: str = field(default="", repr=False)  # the whole file, with LF line endings
 
     @property
     def sort_key(self) -> tuple[str, int, str]:
@@ -128,7 +129,7 @@ def parse_item(path: Path) -> Item:
         priority_value = priority.group(1) if priority else None
     title = heading.group(2).removeprefix(DONE_MARK)
     marked = heading.group(2).startswith(DONE_MARK)
-    return Item(path, heading.group(1), title, status_value, marked, priority_value, header is not None)
+    return Item(path, heading.group(1), title, status_value, marked, priority_value, header is not None, text)
 
 
 def load_items(backlog: Path) -> list[Item]:
@@ -269,12 +270,16 @@ def epics(backlog: Path) -> set[tuple[str, str]]:
             (ITEM_FILE_RE.match(p.name).groups() for p in item_files(backlog)) if letter}
 
 
+def is_epic(item: Item, epics: set[tuple[str, str]]) -> bool:
+    """Whether *item* is a top-level item that has a substory; *epics* is what `epics()` returns."""
+    prefix, number, letter = item.sort_key
+    return not letter and (prefix, f"{number:03d}") in epics
+
+
 def is_work_in_progress(item: Item, epics: set[tuple[str, str]]) -> bool:
     """In Progress as work someone started: not an epic, which is In Progress
     because a substory is, and not the standing refinement item, which never closes."""
-    prefix, number, letter = ITEM_FILE_RE.match(item.path.name).groups()
-    epic = not letter and (prefix, number) in epics
-    return item.status == "In Progress" and not epic and item.title != REFINEMENT_TITLE
+    return item.status == "In Progress" and not is_epic(item, epics) and item.title != REFINEMENT_TITLE
 
 
 def show(backlog: Path, ids: list[str], in_progress: bool = False) -> tuple[list[str], list[str]]:

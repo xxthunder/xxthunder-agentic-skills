@@ -17,12 +17,15 @@ SCRIPTS = REPO_ROOT / "plugins" / "xxthunder-dev-skills" / "scripts"
 
 PUBLIC_NAMES = [
     "BacklogError",
+    "Card",
     "Item",
     "RegistryEntry",
     "epics",
+    "is_epic",
     "item_files",
     "parent_of",
     "parse_item",
+    "read_order",
     "read_registry",
     "remote_backlog",
 ]
