@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -111,6 +112,12 @@ def env(tmp_path: Path, bin_dir: Path) -> dict:
     e["FAKE_GH"] = str(tmp_path / "fake-gh.json")
     e["FAKE_LOG"] = str(tmp_path / "fake-log.jsonl")
     return e
+
+
+def hide_tool(e: dict, name: str) -> None:
+    """Drop from PATH in `e` each directory in which `name` is found."""
+    dirs = e["PATH"].split(os.pathsep)
+    e["PATH"] = os.pathsep.join(d for d in dirs if not shutil.which(name, path=d))
 
 
 def run(*args, env: dict, cwd=None) -> subprocess.CompletedProcess:

@@ -11,7 +11,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import board
+from asf import board
 
 WEB = "https://example.com/team/demo"
 OTHER_WEB = "https://example.com/team/other"
