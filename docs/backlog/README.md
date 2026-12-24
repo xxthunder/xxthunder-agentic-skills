@@ -9,7 +9,6 @@
 ## Table of Contents
 
 ### Open
-- [XAS-114 — backlog.py and board.py install as a Python package](xas-114.md)
 - [XAS-113 — The night shift turns the Ready cards into merged, working software while the author is away](xas-113.md)
 - [XAS-112 — The dev skills combine with Matt Pocock's skills](xas-112.md)
 - [XAS-109 — The closed loop works with a pull request from a fork](xas-109.md)
@@ -69,6 +68,7 @@
 - [XAS-003 — Multi-agent skill authoring (single source, multi-target)](xas-003.md)
 
 ### In Progress
+- [XAS-114 — backlog.py and board.py install as a Python package](xas-114.md)
 - [XAS-087 — The closed loop talks to its host through one script, with backends for GitHub, Gitea and Bitbucket Server](xas-087.md)
 - [XAS-070 — The closed loop takes a backlog item, a GitHub issue or a Jira issue as its item](xas-070.md)
 - [XAS-058 — Eval runs record duration and cost, and the report shows them](xas-058.md)
