@@ -27,6 +27,14 @@ An item runs through the closed loop on this repository's gate and rubric:
 - **Rubric**: [docs/rubric.md](docs/rubric.md), for what only a change to this repository
   needs.
 
+## Agent skills
+
+### Issue tracker
+
+Issues, specs and tickets are backlog items in `docs/backlog/`, written through `backlog.py`.
+See [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), also for what the triage
+label `ready-for-agent` means here.
+
 ## Key Rules
 
 ### Skills are portable
