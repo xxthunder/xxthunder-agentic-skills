@@ -1,7 +1,7 @@
 ---
 status: Open
 priority: Medium
-component: "`plugins/xxthunder-dev-skills` (`scripts/asf/backlog.py`, `skills/backlog-ops`, `skills/refinement`), `docs/agents/issue-tracker.md`"
+component: "`plugins/xxthunder-dev-skills` (`scripts/asf/backlog.py`, `skills/backlog-ops`), `docs/agents/issue-tracker.md`"
 related: [XAS-112, XAS-106]
 ---
 
@@ -33,7 +33,7 @@ An older item without a YAML header carries the same fields as label lines, `**R
 - the item is Open;
 - it is neither an epic nor the ongoing refinement item;
 - Summary and Description are filled, and there is at least one acceptance criterion; a placeholder of the skeleton does not count;
-- the chapter `Open questions` is missing or empty: refinement moves an answered question into `Scope decisions` or `Technical notes`;
+- the chapter `Open questions` is missing or empty: an answered question moves into `Scope decisions` or `Technical notes`;
 - `--for` names `agent` or `human`;
 - `blocked_by`, where present, names only IDs that `check` accepts. A missing key means that nothing blocks the item. A blocked item can be Ready; it waits.
 
@@ -70,7 +70,7 @@ An Open epic stays Open while its substories are only Open or Ready, because Rea
 - [ ] `next-ready` prints the item described above; tests cover the order, `ready_for: human`, each row of the blocker table, and a backlog with nothing free
 - [ ] `next-ready --repo` sees a Ready item only after it is on the remote's default branch, and leaves the checkout unchanged
 - [ ] The table of contents has a section `### Ready` between Open and In Progress only when an item is Ready; a backlog without one passes `check` unchanged
-- [ ] `backlog-ops` sets Ready only after the author's yes, lands it on the default branch, and pulls an item from Open or Ready; `refinement` leads an item to Ready and hands it to `backlog-ops`; eval cases cover both
+- [ ] `backlog-ops` sets Ready only after the author's yes, lands it on the default branch, and pulls an item from Open or Ready; eval cases cover it
 - [ ] `backlog-format.md`, the epic cascade, the status legend, `docs/architecture.md` and [issue-tracker.md](../agents/issue-tracker.md) describe Ready, `ready_for` and `next-ready`; the legend no longer calls Open "Ready to be picked up"
 
 ## Scope decisions
@@ -83,6 +83,7 @@ Decided by the author on 2026-12-28:
 - **Only Done clears a blocker.** The successor of a Superseded one may still be open.
 - **A blocker in another repository keeps the item blocked.** `backlog.py` knows one backlog, and in doubt no agent starts. The author removes such a blocker by hand once it is done; resolving it through the registry can follow in `board.py`.
 - **The order is priority, then ID, within one repository.** A rank across repositories belongs to a later board, which can use the same rule for "free".
+- **Only `backlog-ops` sets Ready.** `refinement` gets no part in it: items come from Matt Pocock's chain, and the skill may go.
 - Not included: the runner, its pull and its Sandcastle setup ([XAS-112](xas-112.md), XAS-113); changes to the board file; `next-ready` in the public interface of `asf`.
 
 ## Technical notes
