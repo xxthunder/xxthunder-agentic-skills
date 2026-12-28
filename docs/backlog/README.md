@@ -11,6 +11,7 @@
 ### Open
 - [XAS-116 — The package asf tells a repository without a backlog from one it cannot read](xas-116.md)
 - [XAS-115 — The package asf gives the link from an item to its page on the forge](xas-115.md)
+- [XAS-113a — An item can be Ready for an agent, and backlog.py names the next free one](xas-113a.md)
 - [XAS-113 — The night shift turns the Ready cards into merged, working software while the author is away](xas-113.md)
 - [XAS-112 — The dev skills combine with Matt Pocock's skills](xas-112.md)
 - [XAS-109 — The closed loop works with a pull request from a fork](xas-109.md)

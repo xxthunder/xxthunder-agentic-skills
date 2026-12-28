@@ -81,7 +81,7 @@ a decision into `## Scope decisions` with its date, a finding into `## Technical
 
 Every new item starts as `Open`, whatever the skill says about `ready-for-agent`. An item
 becomes ready for an agent only through refinement and with the author's approval. The format
-has no key for it yet; [XAS-113](../backlog/xas-113.md) adds one.
+has no status for it yet; [XAS-113a](../backlog/xas-113a.md) adds one.
 
 ## Closing
 
