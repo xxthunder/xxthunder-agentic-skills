@@ -9,6 +9,7 @@
 ## Table of Contents
 
 ### Open
+- [XAS-117 — An item says whether it is an epic or a story, and a story can list its tasks](xas-117.md)
 - [XAS-116 — The package asf tells a repository without a backlog from one it cannot read](xas-116.md)
 - [XAS-115 — The package asf gives the link from an item to its page on the forge](xas-115.md)
 - [XAS-113a — An item can be Ready for an agent, and backlog.py names the next free one](xas-113a.md)
