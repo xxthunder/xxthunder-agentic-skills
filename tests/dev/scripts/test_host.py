@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -31,6 +33,33 @@ def load_host():
 def pr_args(work: Path, body: Path) -> list:
     return ["pr", work, "--base", "develop", "--head", "feat", "--title", "T",
             "--body-file", body]
+
+
+def uv_run_help(scripts: Path, *uv_args: str, **env_vars: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["uv", "run", *uv_args, str(scripts / "host.py"), "--help"],
+                          env={**os.environ, **env_vars}, capture_output=True, text=True,
+                          encoding="utf-8")
+
+
+# ---------- start ----------
+
+
+def test_starts_from_a_new_folder_without_the_package_index(tmp_path):
+    # Arrange: the package is in uv's cache; the folder is one uv has not seen
+    first, new = tmp_path / "first", tmp_path / "new"
+    for folder in (first, new):
+        shutil.copytree(HOST.parent, folder)
+    warm = uv_run_help(first)
+    assert warm.returncode == 0, warm.stderr
+    nowhere = "http://127.0.0.1:9"
+
+    # Act: what uv knows from the index is out of date, and the index is out of reach
+    r = uv_run_help(new, "--refresh-package", "pyyaml", UV_HTTP_RETRIES="0",
+                    HTTPS_PROXY=nowhere, https_proxy=nowhere, ALL_PROXY=nowhere, all_proxy=nowhere,
+                    NO_PROXY="", no_proxy="")
+
+    # Assert
+    assert r.returncode == 0, r.stderr
 
 
 # ---------- split_remote ----------
